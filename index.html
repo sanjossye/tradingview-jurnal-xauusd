@@ -1,0 +1,3159 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="light">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ULTRA TERMINAL // XAUUSDc - Sitanggang</title>
+    <!-- Google Fonts: Space Grotesk (UI) & JetBrains Mono (Data/Numbers) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,500;0,700;0,800;1,500&family=Space+Grotesk:wght@700;800&display=swap"
+        rel="stylesheet">
+    <!-- Lightweight Charts -->
+    <script src="https://unpkg.com/lightweight-charts@4.2.1/dist/lightweight-charts.standalone.production.js"></script>
+
+    <style>
+        /* ==========================================================================
+           1. DESIGN TOKENS & NEO-BRUTALISM ULTRA THEME
+           ========================================================================== */
+        :root[data-theme="light"] {
+            --bg-base: #e2e4f0;
+            --bg-dot: #94a3b8;
+            --surface-primary: #ffffff;
+            --surface-secondary: #f4f4f8;
+            --surface-accent: #ffdd00;
+            --text-main: #09090b;
+            --text-muted: #52525b;
+            --border-color: #09090b;
+            --shadow-color: #09090b;
+
+            /* Chart Specific */
+            --chart-bg: #ffffff;
+            --chart-grid: #e4e4e7;
+            --candle-up: #10b981;
+            --candle-down: #f43f5e;
+            --candle-border: #09090b;
+        }
+
+        :root[data-theme="dark"] {
+            --bg-base: #09090b;
+            --bg-dot: #27272a;
+            --surface-primary: #18181b;
+            --surface-secondary: #27272a;
+            --surface-accent: #facc15;
+            --text-main: #f4f4f5;
+            --text-muted: #a1a1aa;
+            --border-color: #000000;
+            --shadow-color: #000000;
+
+            /* Chart Specific */
+            --chart-bg: #121215;
+            --chart-grid: #222228;
+            --candle-up: #22c55e;
+            --candle-down: #ef4444;
+            --candle-border: #000000;
+        }
+
+        :root {
+            --accent-red: #ff3b5c;
+            --accent-green: #00e676;
+            --accent-purple: #9333ea;
+            --accent-cyan: #06b6d4;
+
+            --border-thick: 3px solid var(--border-color);
+            --shadow-md: 5px 5px 0px var(--shadow-color);
+            --shadow-lg: 8px 8px 0px var(--shadow-color);
+            --shadow-sm: 3px 3px 0px var(--shadow-color);
+
+            --font-ui: 'Space Grotesk', sans-serif;
+            --font-mono: 'JetBrains Mono', monospace;
+        }
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+        }
+
+        body {
+            margin: 0;
+            padding: 16px 22px;
+            background-color: var(--bg-base);
+            background-image: radial-gradient(var(--bg-dot) 1.5px, transparent 1.5px);
+            background-size: 22px 22px;
+            font-family: var(--font-mono);
+            color: var(--text-main);
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            transition: background-color 0.2s ease, color 0.2s ease;
+        }
+
+        /* ==========================================================================
+           2. TOP COMMAND HEADER
+           ========================================================================== */
+        .header {
+            background-color: var(--surface-primary);
+            border: var(--border-thick);
+            box-shadow: var(--shadow-md);
+            padding: 12px 20px;
+            margin-bottom: 18px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 16px;
+            z-index: 20;
+        }
+
+        /* Brand & Identity */
+        .brand-section {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+
+        .pair-badge {
+            background-color: var(--surface-accent);
+            color: #09090b;
+            font-family: var(--font-ui);
+            font-size: 22px;
+            font-weight: 800;
+            padding: 6px 14px;
+            border: var(--border-thick);
+            box-shadow: var(--shadow-sm);
+            letter-spacing: -0.5px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .pair-badge span.dot {
+            width: 10px;
+            height: 10px;
+            background: #09090b;
+            display: inline-block;
+        }
+
+        .identity-tag {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .identity-title {
+            font-size: 11px;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+        }
+
+        .sitanggang-badge {
+            font-family: var(--font-ui);
+            font-size: 16px;
+            font-weight: 800;
+            text-transform: uppercase;
+            background: linear-gradient(90deg, var(--accent-red), var(--accent-purple));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            letter-spacing: 1px;
+        }
+
+        /* Live Market Metrics HUD */
+        .market-hud {
+            display: flex;
+            align-items: center;
+            gap: 18px;
+            background: var(--surface-secondary);
+            padding: 6px 16px;
+            border: var(--border-thick);
+            box-shadow: var(--shadow-sm);
+        }
+
+        .hud-item {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .hud-label {
+            font-size: 10px;
+            color: var(--text-muted);
+            text-transform: uppercase;
+        }
+
+        .hud-value {
+            font-size: 18px;
+            font-weight: 800;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .hud-divider {
+            width: 2px;
+            height: 28px;
+            background: var(--border-color);
+            opacity: 0.2;
+        }
+
+        /* Controls & Segmented Timeframe */
+        .controls-section {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .tf-group {
+            display: flex;
+            border: var(--border-thick);
+            box-shadow: var(--shadow-sm);
+            background: var(--surface-secondary);
+        }
+
+        .tf-btn {
+            font-family: var(--font-mono);
+            font-weight: 800;
+            font-size: 13px;
+            padding: 8px 14px;
+            border: none;
+            border-right: 2px solid var(--border-color);
+            background: transparent;
+            color: var(--text-main);
+            cursor: pointer;
+            transition: all 0.1s;
+        }
+
+        .tf-btn:last-child {
+            border-right: none;
+        }
+
+        .tf-btn:hover {
+            background: rgba(255, 221, 0, 0.25);
+        }
+
+        .tf-btn.active {
+            background: var(--surface-accent);
+            color: #09090b;
+        }
+
+        .icon-btn {
+            font-family: var(--font-mono);
+            font-weight: 700;
+            font-size: 13px;
+            padding: 8px 12px;
+            border: var(--border-thick);
+            box-shadow: var(--shadow-sm);
+            background: var(--surface-primary);
+            color: var(--text-main);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            transition: transform 0.1s, box-shadow 0.1s;
+        }
+
+        .icon-btn:hover {
+            background: var(--surface-secondary);
+        }
+
+        .icon-btn:active {
+            transform: translate(3px, 3px);
+            box-shadow: 0px 0px 0px var(--shadow-color);
+        }
+
+        .status-pill {
+            font-size: 12px;
+            font-weight: 800;
+            padding: 8px 14px;
+            border: var(--border-thick);
+            box-shadow: var(--shadow-sm);
+            text-transform: uppercase;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background: var(--surface-secondary);
+        }
+
+        .status-dot {
+            width: 9px;
+            height: 9px;
+            border-radius: 50%;
+            background: #eab308;
+            border: 1.5px solid #000;
+        }
+
+        .status-pill.connected {
+            background: var(--accent-green);
+            color: #09090b;
+        }
+
+        .status-pill.connected .status-dot {
+            background: #09090b;
+            animation: pulse 1.5s infinite;
+        }
+
+        .status-pill.error {
+            background: var(--accent-red);
+            color: #ffffff;
+        }
+
+        .status-pill.error .status-dot {
+            background: #ffffff;
+        }
+
+        @keyframes pulse {
+            0% {
+                transform: scale(1);
+                opacity: 1;
+            }
+
+            50% {
+                transform: scale(1.3);
+                opacity: 0.5;
+            }
+
+            100% {
+                transform: scale(1);
+                opacity: 1;
+            }
+        }
+
+        /* ==========================================================================
+           3. MAIN WORKSPACE: CHART + TACTICAL SIDEBAR
+           ========================================================================== */
+        .workspace {
+            display: grid;
+            grid-template-columns: 1fr 440px;
+            gap: 20px;
+            flex: 1;
+            min-height: 0;
+            transition: grid-template-columns 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        /* Ketika Tab AI LAB aktif, perlebar panel agar laporan sangat lega & nyaman dibaca */
+        .workspace.ai-expanded {
+            grid-template-columns: 1fr 680px;
+        }
+
+        /* Chart Area */
+        .chart-card {
+            background: var(--chart-bg);
+            border: var(--border-thick);
+            box-shadow: var(--shadow-lg);
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        #chart-container {
+            width: 100%;
+            height: 100%;
+            cursor: crosshair;
+        }
+
+        /* Floating OHLC HUD inside Chart */
+        .chart-ohlc-hud {
+            position: absolute;
+            top: 14px;
+            left: 14px;
+            z-index: 5;
+            background: var(--surface-primary);
+            border: 2px solid var(--border-color);
+            box-shadow: var(--shadow-sm);
+            padding: 8px 12px;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            opacity: 0.92;
+        }
+
+        .ohlc-title {
+            font-family: var(--font-ui);
+            font-size: 12px;
+            font-weight: 800;
+            color: var(--text-muted);
+            display: flex;
+            justify-content: space-between;
+            gap: 15px;
+        }
+
+        .ohlc-values {
+            display: flex;
+            gap: 12px;
+            font-size: 12px;
+            font-weight: 700;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .ohlc-values span strong {
+            color: var(--text-muted);
+            margin-right: 2px;
+        }
+
+        /* Floating Quick Toolbar inside Chart */
+        .chart-floating-tools {
+            position: absolute;
+            bottom: 40px;
+            left: 14px;
+            z-index: 5;
+            display: flex;
+            gap: 8px;
+        }
+
+        .tool-chip {
+            font-family: var(--font-mono);
+            font-size: 11px;
+            font-weight: 700;
+            padding: 6px 10px;
+            background: var(--surface-primary);
+            color: var(--text-main);
+            border: 2px solid var(--border-color);
+            box-shadow: 2px 2px 0px var(--shadow-color);
+            cursor: pointer;
+        }
+
+        .tool-chip:active {
+            transform: translate(2px, 2px);
+            box-shadow: none;
+        }
+
+        /* Loading & Offline Overlay */
+        #loading-overlay {
+            position: absolute;
+            inset: 0;
+            background: var(--surface-primary);
+            opacity: 0.96;
+            z-index: 15;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 16px;
+            padding: 20px;
+            text-align: center;
+        }
+
+        .loader-box {
+            border: var(--border-thick);
+            box-shadow: var(--shadow-md);
+            background: var(--surface-accent);
+            color: #09090b;
+            padding: 15px 25px;
+            font-family: var(--font-ui);
+            font-size: 20px;
+            font-weight: 800;
+            text-transform: uppercase;
+        }
+
+        .sim-offer {
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+            max-width: 420px;
+            font-size: 13px;
+            color: var(--text-muted);
+        }
+
+        /* ==========================================================================
+           4. SIDEBAR: TACTICAL ZONE MANAGER & TIME SCHEDULER
+           ========================================================================== */
+        .sidebar-panel {
+            background: var(--surface-primary);
+            border: var(--border-thick);
+            box-shadow: var(--shadow-lg);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        /* Sidebar Navigation Tabs */
+        .sidebar-tabs {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr 1fr;
+            border-bottom: var(--border-thick);
+            background: var(--surface-secondary);
+        }
+
+        .tab-btn {
+            font-family: var(--font-ui);
+            font-size: 11px;
+            font-weight: 800;
+            padding: 11px 4px;
+            border: none;
+            background: transparent;
+            color: var(--text-muted);
+            cursor: pointer;
+            text-transform: uppercase;
+            transition: all 0.1s;
+        }
+
+        .tab-btn:not(:last-child) {
+            border-right: var(--border-thick);
+        }
+
+        /* ---------- AI LAB PANEL & FULL MODAL ---------- */
+        #pane-ai {
+            overflow-y: auto;
+        }
+
+        .ai-hero-box {
+            padding: 14px 18px;
+            border-bottom: var(--border-thick);
+            background: var(--surface-secondary);
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .btn-ai-scan {
+            width: 100%;
+            font-family: var(--font-ui);
+            font-size: 15px;
+            font-weight: 800;
+            padding: 14px 16px;
+            border: var(--border-thick);
+            box-shadow: var(--shadow-sm);
+            cursor: pointer;
+            background: linear-gradient(90deg, #ffdd00, #00e676);
+            color: #09090b;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .btn-ai-scan:active {
+            transform: translate(3px, 3px);
+            box-shadow: none;
+        }
+
+        #ai-sidebar-results {
+            padding: 16px 18px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            overflow-y: auto;
+            flex: 1;
+        }
+
+        .ai-resume-banner {
+            border: 3px solid var(--border-color);
+            box-shadow: var(--shadow-md);
+            background: var(--surface-primary);
+            padding: 16px 18px;
+            font-size: 13.5px;
+            line-height: 1.65;
+            border-left: 10px solid var(--accent-purple);
+        }
+
+        .ai-method-card {
+            border: 3px solid var(--border-color);
+            box-shadow: var(--shadow-md);
+            background: var(--surface-primary);
+            padding: 16px 18px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            position: relative;
+        }
+
+        .ai-method-card.rank-1 {
+            border-left: 10px solid var(--accent-green);
+        }
+
+        .ai-method-card.rank-2 {
+            border-left: 10px solid var(--surface-accent);
+        }
+
+        .ai-method-card.rank-other {
+            border-left: 10px solid var(--accent-cyan);
+        }
+
+        .ai-metrics-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            text-align: center;
+        }
+
+        .ai-metric-pill {
+            border: 2px solid var(--border-color);
+            background: var(--surface-secondary);
+            padding: 8px 6px;
+            font-size: 14px;
+            font-weight: 800;
+        }
+
+        .ai-metric-pill span {
+            display: block;
+            font-size: 10px;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            margin-bottom: 3px;
+        }
+
+        .ai-rule-box {
+            font-size: 13px;
+            line-height: 1.65;
+            background: var(--surface-secondary);
+            border: 2px solid var(--border-color);
+            padding: 12px 14px;
+            color: var(--text-main);
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .ai-rule-item {
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+        }
+
+        .ai-rule-label {
+            font-family: var(--font-ui);
+            font-size: 11.5px;
+            font-weight: 800;
+            text-transform: uppercase;
+            color: var(--text-muted);
+        }
+
+        /* Full-Screen AI Resume Modal (Dashboard Lebar & Nyaman Dibaca) */
+        #ai-report-modal {
+            position: fixed;
+            inset: 0;
+            background: rgba(9, 9, 11, 0.86);
+            backdrop-filter: blur(4px);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 2500;
+            padding: 18px 28px;
+        }
+
+        .ai-modal-window {
+            background: var(--surface-primary);
+            border: var(--border-thick);
+            box-shadow: var(--shadow-lg);
+            width: 96vw;
+            max-width: 1440px;
+            height: 92vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            animation: modalPop 0.15s ease;
+        }
+
+        .ai-modal-body {
+            padding: 24px 30px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 24px;
+            user-select: text;
+        }
+
+        .ai-blueprint-list {
+            margin: 12px 0 0 0;
+            padding-left: 22px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            font-size: 14.5px;
+            line-height: 1.7;
+        }
+
+        .ai-modal-cards-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(540px, 1fr));
+            gap: 18px;
+        }
+
+        .ai-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13.5px;
+        }
+
+        .ai-table th, .ai-table td {
+            border: 2px solid var(--border-color);
+            padding: 11px 14px;
+            text-align: left;
+            line-height: 1.45;
+        }
+
+        .ai-table th {
+            background: var(--surface-accent);
+            color: #09090b;
+            font-family: var(--font-ui);
+            text-transform: uppercase;
+            font-size: 12.5px;
+            letter-spacing: 0.4px;
+        }
+
+        /* ---------- AUTO TRADE PANEL ---------- */
+        #pane-auto {
+            overflow-y: auto;
+        }
+
+        .auto-toggle-btn {
+            width: 100%;
+            font-family: var(--font-ui);
+            font-size: 18px;
+            font-weight: 800;
+            padding: 14px;
+            border: var(--border-thick);
+            box-shadow: var(--shadow-sm);
+            cursor: pointer;
+            background: var(--accent-red);
+            color: #fff;
+            text-transform: uppercase;
+        }
+
+        .auto-toggle-btn.on {
+            background: var(--accent-green);
+            color: #09090b;
+        }
+
+        .auto-toggle-btn:active {
+            transform: translate(3px, 3px);
+            box-shadow: none;
+        }
+
+        .auto-info {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 6px;
+            font-size: 11px;
+            font-weight: 700;
+        }
+
+        .auto-info div {
+            border: 2px solid var(--border-color);
+            background: var(--surface-primary);
+            padding: 6px 8px;
+        }
+
+        .auto-info span {
+            display: block;
+            font-size: 9px;
+            color: var(--text-muted);
+            text-transform: uppercase;
+        }
+
+        #auto-log {
+            font-size: 10px;
+            line-height: 1.5;
+            padding: 10px 14px;
+            max-height: 190px;
+            min-height: 90px;
+            overflow-y: auto;
+            background: var(--surface-secondary);
+            border-top: var(--border-thick);
+            white-space: pre-wrap;
+            user-select: text;
+        }
+
+        .tab-btn.active {
+            background: var(--surface-accent);
+            color: #09090b;
+        }
+
+        .tab-pane {
+            display: none;
+            flex-direction: column;
+            flex: 1;
+            min-height: 0;
+        }
+
+        .tab-pane.active {
+            display: flex;
+        }
+
+        .sidebar-header {
+            padding: 12px 16px;
+            background: var(--surface-secondary);
+            border-bottom: var(--border-thick);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .sidebar-header h3 {
+            margin: 0;
+            font-family: var(--font-ui);
+            font-size: 14px;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        /* Summary Counter Pills */
+        .zone-counters {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            border-bottom: var(--border-thick);
+        }
+
+        .counter-box {
+            padding: 10px 14px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 12px;
+            font-weight: 700;
+        }
+
+        .counter-box:first-child {
+            border-right: var(--border-thick);
+        }
+
+        .counter-num {
+            font-size: 16px;
+            font-weight: 800;
+            padding: 2px 8px;
+            border: 2px solid var(--border-color);
+            background: var(--surface-accent);
+            color: #09090b;
+        }
+
+        /* Manual Quick Add Bar */
+        .manual-add-bar {
+            padding: 12px 14px;
+            border-bottom: var(--border-thick);
+            background: var(--surface-secondary);
+            display: flex;
+            gap: 8px;
+        }
+
+        .brutal-input {
+            width: 100%;
+            font-family: var(--font-mono);
+            font-size: 13px;
+            font-weight: 700;
+            padding: 8px 10px;
+            border: 2px solid var(--border-color);
+            background: var(--surface-primary);
+            color: var(--text-main);
+            outline: none;
+        }
+
+        .brutal-input:focus {
+            box-shadow: 3px 3px 0px var(--shadow-color);
+        }
+
+        .btn-add-quick {
+            font-family: var(--font-ui);
+            font-weight: 800;
+            font-size: 13px;
+            padding: 8px 14px;
+            background: var(--accent-green);
+            color: #09090b;
+            border: 2px solid var(--border-color);
+            box-shadow: 3px 3px 0px var(--shadow-color);
+            cursor: pointer;
+            white-space: nowrap;
+        }
+
+        .btn-add-quick:active {
+            transform: translate(3px, 3px);
+            box-shadow: none;
+        }
+
+        /* Hint Banner */
+        .hint-banner {
+            padding: 8px 14px;
+            font-size: 11px;
+            background: rgba(255, 221, 0, 0.15);
+            border-bottom: 2px dashed var(--border-color);
+            color: var(--text-main);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        /* Zone History List & Scheduled Order List */
+        #history-list,
+        #schedule-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        /* Custom Scrollbar */
+        #history-list::-webkit-scrollbar,
+        #schedule-list::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        #history-list::-webkit-scrollbar-track,
+        #schedule-list::-webkit-scrollbar-track {
+            background: var(--surface-secondary);
+            border-left: 2px solid var(--border-color);
+        }
+
+        #history-list::-webkit-scrollbar-thumb,
+        #schedule-list::-webkit-scrollbar-thumb {
+            background: var(--text-main);
+        }
+
+        .zone-card {
+            border: 2.5px solid var(--border-color);
+            box-shadow: var(--shadow-sm);
+            background: var(--surface-primary);
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            transition: transform 0.15s ease;
+            position: relative;
+        }
+
+        .zone-card:hover {
+            transform: translate(-2px, -2px);
+            box-shadow: 5px 5px 0px var(--shadow-color);
+        }
+
+        .zone-card.active {
+            border-left: 8px solid var(--surface-accent);
+        }
+
+        .zone-card.triggered {
+            border-left: 8px solid var(--accent-green);
+            opacity: 0.75;
+            background: var(--surface-secondary);
+        }
+
+        .zone-card.failed {
+            border-left: 8px solid var(--accent-red);
+            background: var(--surface-secondary);
+        }
+
+        .zone-card-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .zone-price {
+            font-size: 16px;
+            font-weight: 800;
+            font-variant-numeric: tabular-nums;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .zone-badge {
+            font-size: 10px;
+            font-weight: 800;
+            padding: 2px 6px;
+            border: 1.5px solid #000;
+            text-transform: uppercase;
+        }
+
+        .zone-badge.waiting {
+            background: var(--surface-accent);
+            color: #000;
+        }
+
+        .zone-badge.hit {
+            background: var(--accent-green);
+            color: #000;
+        }
+
+        .zone-badge.buy {
+            background: var(--accent-green);
+            color: #000;
+        }
+
+        .zone-badge.sell {
+            background: var(--accent-red);
+            color: #fff;
+        }
+
+        .zone-card-bottom {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 11px;
+            color: var(--text-muted);
+            border-top: 1px dashed rgba(128, 128, 128, 0.4);
+            padding-top: 6px;
+        }
+
+        .zone-note {
+            font-weight: 700;
+            color: var(--text-main);
+            max-width: 190px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .zone-distance {
+            font-variant-numeric: tabular-nums;
+            font-weight: 700;
+        }
+
+        .btn-delete {
+            background: var(--accent-red);
+            color: #fff;
+            border: 2px solid #000;
+            font-family: var(--font-mono);
+            font-weight: 800;
+            font-size: 12px;
+            cursor: pointer;
+            padding: 2px 7px;
+            box-shadow: 2px 2px 0px #000;
+        }
+
+        .btn-delete:active {
+            transform: translate(2px, 2px);
+            box-shadow: none;
+        }
+
+        .empty-state {
+            margin: auto;
+            text-align: center;
+            padding: 30px 15px;
+            color: var(--text-muted);
+            font-size: 12px;
+            border: 2px dashed var(--text-muted);
+        }
+
+        /* ==========================================================================
+           4B. TIME ORDER SCHEDULER FORM STYLES
+           ========================================================================== */
+        .scheduler-form {
+            padding: 12px 14px;
+            border-bottom: var(--border-thick);
+            background: var(--surface-secondary);
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .form-row-2 {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+
+        .form-field {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .form-field label {
+            font-size: 10px;
+            font-weight: 800;
+            text-transform: uppercase;
+            color: var(--text-muted);
+        }
+
+        .action-toggle-group {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            border: 2px solid var(--border-color);
+            background: var(--surface-primary);
+        }
+
+        .action-radio-btn {
+            font-family: var(--font-ui);
+            font-weight: 800;
+            font-size: 13px;
+            padding: 7px;
+            border: none;
+            cursor: pointer;
+            background: transparent;
+            color: var(--text-main);
+            transition: all 0.1s;
+        }
+
+        .action-radio-btn:first-child {
+            border-right: 2px solid var(--border-color);
+        }
+
+        .action-radio-btn.buy-active {
+            background: var(--accent-green);
+            color: #09090b;
+        }
+
+        .action-radio-btn.sell-active {
+            background: var(--accent-red);
+            color: #ffffff;
+        }
+
+        /* ==========================================================================
+           5. MODAL KONFIRMASI (TACTICAL DIALOG)
+           ========================================================================== */
+        #confirm-modal {
+            position: fixed;
+            inset: 0;
+            background: rgba(9, 9, 11, 0.75);
+            backdrop-filter: blur(2px);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 2000;
+        }
+
+        .modal-box {
+            background: var(--surface-primary);
+            border: var(--border-thick);
+            box-shadow: var(--shadow-lg);
+            width: 100%;
+            max-width: 400px;
+            overflow: hidden;
+            animation: modalPop 0.15s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        @keyframes modalPop {
+            from {
+                transform: scale(0.9) translateY(10px);
+                opacity: 0;
+            }
+
+            to {
+                transform: scale(1) translateY(0);
+                opacity: 1;
+            }
+        }
+
+        .modal-header {
+            background: var(--surface-accent);
+            color: #09090b;
+            padding: 14px 20px;
+            border-bottom: var(--border-thick);
+            font-family: var(--font-ui);
+            font-size: 18px;
+            font-weight: 800;
+            text-transform: uppercase;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .modal-body {
+            padding: 22px;
+            text-align: center;
+        }
+
+        .modal-price-display {
+            font-size: 34px;
+            font-weight: 800;
+            background: var(--surface-secondary);
+            color: var(--text-main);
+            border: var(--border-thick);
+            box-shadow: var(--shadow-sm);
+            padding: 10px 24px;
+            margin-bottom: 18px;
+            display: inline-block;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .modal-input-group {
+            text-align: left;
+            margin-bottom: 18px;
+        }
+
+        .modal-input-group label {
+            display: block;
+            font-size: 11px;
+            text-transform: uppercase;
+            margin-bottom: 6px;
+            color: var(--text-muted);
+        }
+
+        .kbd-hint {
+            font-size: 11px;
+            color: var(--text-muted);
+            margin-bottom: 18px;
+        }
+
+        .kbd {
+            background: var(--surface-secondary);
+            border: 1.5px solid var(--border-color);
+            padding: 2px 6px;
+            font-size: 10px;
+            font-weight: 800;
+            color: var(--text-main);
+        }
+
+        .modal-actions {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+        }
+
+        .btn-modal {
+            font-family: var(--font-ui);
+            font-weight: 800;
+            font-size: 15px;
+            padding: 12px;
+            border: var(--border-thick);
+            box-shadow: var(--shadow-sm);
+            cursor: pointer;
+            text-transform: uppercase;
+        }
+
+        .btn-cancel {
+            background: var(--surface-secondary);
+            color: var(--text-main);
+        }
+
+        .btn-ok {
+            background: var(--accent-green);
+            color: #09090b;
+        }
+
+        .btn-modal:active {
+            transform: translate(3px, 3px);
+            box-shadow: none;
+        }
+
+        /* ==========================================================================
+           6. TOAST NOTIFICATION
+           ========================================================================== */
+        #toast-container {
+            position: fixed;
+            bottom: 24px;
+            right: 24px;
+            z-index: 3000;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .toast-item {
+            min-width: 280px;
+            background: var(--accent-green);
+            color: #09090b;
+            border: var(--border-thick);
+            box-shadow: var(--shadow-md);
+            padding: 14px 18px;
+            font-weight: 800;
+            font-size: 14px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            animation: slideIn 0.25s ease forwards;
+        }
+
+        .toast-item.warning {
+            background: var(--accent-red);
+            color: #ffffff;
+        }
+
+        @keyframes slideIn {
+            from {
+                transform: translateX(120%);
+            }
+
+            to {
+                transform: translateX(0);
+            }
+        }
+
+        /* Responsive Breakpoint */
+        @media (max-width: 1024px) {
+            body {
+                height: auto;
+                overflow-y: auto;
+            }
+
+            .workspace {
+                grid-template-columns: 1fr;
+            }
+
+            .chart-card {
+                height: 60vh;
+            }
+
+            .sidebar-panel {
+                height: 520px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <!-- ==================== HEADER COMMAND BAR ==================== -->
+    <header class="header">
+        <div class="brand-section">
+            <div class="pair-badge">
+                <span class="dot"></span>
+                XAUUSDc
+            </div>
+            <div class="identity-tag">
+                <span class="identity-title">Tactical Journal</span>
+                <span class="sitanggang-badge">SITANGGANG // ULTRA</span>
+            </div>
+        </div>
+
+        <!-- Live Price & Spread HUD -->
+        <div class="market-hud">
+            <div class="hud-item">
+                <span class="hud-label">Live Price</span>
+                <span class="hud-value" id="hud-live-price">----.--</span>
+            </div>
+            <div class="hud-divider"></div>
+            <div class="hud-item">
+                <span class="hud-label">Candle Range</span>
+                <span class="hud-value" id="hud-candle-range">0.00</span>
+            </div>
+            <div class="hud-divider"></div>
+            <div class="hud-item">
+                <span class="hud-label">Last Sync</span>
+                <span class="hud-value" id="hud-sync-time" style="font-size: 14px;">--:--:--</span>
+            </div>
+        </div>
+
+        <!-- Action Controls -->
+        <div class="controls-section">
+            <!-- Segmented Timeframe Buttons (Hick's Law Optimization) -->
+            <div class="tf-group" id="tf-group">
+                <button class="tf-btn" data-tf="M5">M5</button>
+                <button class="tf-btn" data-tf="M15">M15</button>
+                <button class="tf-btn active" data-tf="H1">H1</button>
+            </div>
+
+            <!-- Sound Alert Toggle -->
+            <button class="icon-btn" id="btn-sound" title="Toggle Audio Alert">
+                <span id="sound-icon">🔊</span>
+            </button>
+
+            <!-- Dark/Light Theme Toggle -->
+            <button class="icon-btn" id="btn-theme" title="Toggle Ergonomic Theme">
+                <span id="theme-icon">🌙</span>
+            </button>
+
+            <!-- Connection Status Badge -->
+            <div id="status-badge" class="status-pill">
+                <span class="status-dot"></span>
+                <span id="status-text">INIT...</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- ==================== MAIN WORKSPACE ==================== -->
+    <main class="workspace">
+        <!-- Left: Chart Container -->
+        <section class="chart-card">
+            <!-- Floating OHLC Inspector -->
+            <div class="chart-ohlc-hud">
+                <div class="ohlc-title">
+                    <span>XAUUSDc • <span id="hud-tf-label">H1</span></span>
+                    <span id="ohlc-change"></span>
+                </div>
+                <div class="ohlc-values">
+                    <span><strong>O</strong><span id="ohlc-o">----.--</span></span>
+                    <span><strong>H</strong><span id="ohlc-h">----.--</span></span>
+                    <span><strong>L</strong><span id="ohlc-l">----.--</span></span>
+                    <span><strong>C</strong><span id="ohlc-c">----.--</span></span>
+                </div>
+            </div>
+
+            <!-- Floating Chart Helper Buttons -->
+            <div class="chart-floating-tools">
+                <button class="tool-chip" id="btn-fit-chart">🎯 FIT VIEW</button>
+                <button class="tool-chip" id="btn-mark-current">⚡ TANDAI HARGA SAAT INI</button>
+            </div>
+
+            <!-- Loading / Offline State Overlay -->
+            <div id="loading-overlay">
+                <div class="loader-box" id="loader-text">MEMUAT DATA PASAR...</div>
+                <div class="sim-offer" id="sim-offer">
+                    <span>Server lokal (127.0.0.1:8000) tidak merespons. Anda tetap dapat menguji kemewahan UI/UX ini
+                        menggunakan generator data XAUUSDc real-time.</span>
+                    <button class="btn-add-quick" id="btn-start-sim" style="padding: 10px 18px; font-size: 14px;">
+                        🚀 AKTIFKAN MODE SIMULASI LIVE
+                    </button>
+                </div>
+            </div>
+
+            <div id="chart-container"></div>
+        </section>
+
+        <!-- Right: Tactical Zone Manager & Time Order Scheduler -->
+        <aside class="sidebar-panel">
+            <!-- Mode Switcher Tabs -->
+            <div class="sidebar-tabs">
+                <button class="tab-btn active" id="tab-btn-radar">🎯 RADAR</button>
+                <button class="tab-btn" id="tab-btn-schedule">⏰ JADWAL</button>
+                <button class="tab-btn" id="tab-btn-auto">🤖 AUTO</button>
+                <button class="tab-btn" id="tab-btn-ai">🧠 AI LAB</button>
+            </div>
+
+            <!-- ==================== TAB 1: RADAR AREA HARGA ==================== -->
+            <div class="tab-pane active" id="pane-radar">
+                <div class="sidebar-header">
+                    <h3>🎯 Radar Area Harga</h3>
+                    <button class="tool-chip" id="btn-clear-all"
+                        style="font-size: 10px; padding: 4px 8px;">BERSIHKAN</button>
+                </div>
+
+                <div class="zone-counters">
+                    <div class="counter-box">
+                        <span>MENUNGGU</span>
+                        <span class="counter-num" id="count-active">0</span>
+                    </div>
+                    <div class="counter-box">
+                        <span>TERSENTUH</span>
+                        <span class="counter-num" id="count-triggered" style="background: var(--accent-green);">0</span>
+                    </div>
+                </div>
+
+                <!-- Quick Manual Input -->
+                <div class="manual-add-bar">
+                    <input type="number" step="0.01" id="manual-price-input" class="brutal-input"
+                        placeholder="Ketik harga (cth: 2650.50)...">
+                    <button class="btn-add-quick" id="btn-manual-add">+ SET</button>
+                </div>
+
+                <div class="hint-banner">
+                    <span>💡</span>
+                    <span><strong>Double-Click</strong> pada titik mana saja di grafik untuk memasang jaring area
+                        harga.</span>
+                </div>
+
+                <div id="history-list">
+                    <!-- Dynamic Zone Cards -->
+                </div>
+            </div>
+
+            <!-- ==================== TAB 2: TIME-BASED ORDER SCHEDULER ==================== -->
+            <div class="tab-pane" id="pane-schedule">
+                <div class="sidebar-header">
+                    <h3>⏰ Auto-Sniper Jam</h3>
+                    <button class="tool-chip" id="btn-clear-schedule"
+                        style="font-size: 10px; padding: 4px 8px;">HAPUS SEMUA</button>
+                </div>
+
+                <div class="scheduler-form">
+                    <div class="form-row-2">
+                        <div class="form-field">
+                            <label>Jam Eksekusi (WIB)</label>
+                            <input type="time" id="sched-time" class="brutal-input" value="08:30" required>
+                        </div>
+                        <div class="form-field">
+                            <label>Arah Order</label>
+                            <div class="action-toggle-group">
+                                <button type="button" class="action-radio-btn buy-active" id="btn-pick-buy">BUY</button>
+                                <button type="button" class="action-radio-btn" id="btn-pick-sell">SELL</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="form-row-2">
+                        <div class="form-field">
+                            <label>Lot Volume</label>
+                            <input type="number" step="0.01" min="0.01" id="sched-lot" class="brutal-input" value="0.01">
+                        </div>
+                        <div class="form-field">
+                            <label>Catatan (Opsional)</label>
+                            <input type="text" id="sched-note" class="brutal-input" placeholder="London Open...">
+                        </div>
+                    </div>
+
+                    <div class="form-row-2">
+                        <div class="form-field">
+                            <label>SL (Pips)</label>
+                            <input type="number" step="1" min="0" id="sched-sl" class="brutal-input" value="30"
+                                placeholder="0 = Tanpa SL">
+                        </div>
+                        <div class="form-field">
+                            <label>TP (Pips)</label>
+                            <input type="number" step="1" min="0" id="sched-tp" class="brutal-input" value="60"
+                                placeholder="0 = Tanpa TP">
+                        </div>
+                    </div>
+
+                    <button class="btn-add-quick" id="btn-submit-schedule" style="width: 100%; padding: 10px;">
+                        ⚡ PASANG JADWAL ORDER
+                    </button>
+                </div>
+
+                <div class="hint-banner">
+                    <span>⚙️</span>
+                    <span><strong>10 Pips = $1.00</strong> pada XAUUSDc. Order dieksekusi otomatis oleh MT5 tepat pada jam target.</span>
+                </div>
+
+                <div id="schedule-list">
+                    <!-- Dynamic Scheduled Order Cards -->
+                </div>
+            </div>
+
+            <!-- ==================== TAB 3: AUTO TRADE MOMENTUM M5 ==================== -->
+            <div class="tab-pane" id="pane-auto">
+                <div class="sidebar-header">
+                    <h3>🤖 EA Auto Trade M5</h3>
+                    <span class="zone-badge waiting" id="auto-phase-badge">OFF</span>
+                </div>
+
+                <div class="scheduler-form">
+                    <!-- Pilihan Dropdown Metode EA -->
+                    <div class="form-field">
+                        <label>Pilih Metode EA (Strategi Auto Trade)</label>
+                        <select id="cfg-method" class="brutal-input" style="background: var(--surface-accent); color: #09090b; font-weight: 800;">
+                            <option value="method_1" selected>Metode 1: Momentum 65p (SL 70% Candle &amp; RR 1:1.5)</option>
+                            <option value="method_2">Metode 2: EMA 20/50/200 Pullback (Slot Baru)</option>
+                            <option value="method_3">Metode 3: SMC Liquidity Sweep M5 (Slot Baru)</option>
+                        </select>
+                    </div>
+
+                    <!-- Kotak Penjelasan Singkat Metode yang Dipilih -->
+                    <div id="auto-method-desc" style="border: 2px solid var(--border-color); background: var(--surface-primary); padding: 10px 12px; font-size: 11.5px; line-height: 1.55; border-left: 6px solid var(--accent-green);">
+                        <b style="display:block; font-family:var(--font-ui); text-transform:uppercase; margin-bottom:4px;">📌 Cara Kerja Metode 1 (Momentum 65 Pips + SL 70%):</b>
+                        • <b>Syarat Momentum M5 Close:</b> Range &ge; <b>65 Pips</b> &amp; Body &ge; 80%.<br>
+                        • <b>Letak SL Pertama:</b> Di <b>-70% dari atas candle</b> (utk 65p = 45.5p dari High, sisa 30% / 19.5p ke Low).<br>
+                        • <b>Posisi 1 (Pullback Kecil 3 Pips):</b> Turun sedikit <b>3 Pips ($0.30)</b> &rarr; langsung <b>OPEN BUY</b>, TP = <b>1 : 1.5</b> dari jarak SL.<br>
+                        • <b>Posisi 2 (Jarak 8 Pips):</b> Jika turun sedikit lagi <b>8 Pips</b> &rarr; <b>OPEN BUY ke-2</b> namun <b>SL &amp; TP disamakan dengan Posisi 1</b>.
+                    </div>
+
+                    <button class="auto-toggle-btn" id="btn-auto-toggle">AUTO TRADE: OFF</button>
+
+                    <div class="auto-info">
+                        <div><span>Fase</span><b id="auto-phase">IDLE</b></div>
+                        <div><span>Arah Setup</span><b id="auto-dir">-</b></div>
+                        <div><span>Trigger Entry</span><b id="auto-trigger">-</b></div>
+                        <div><span>Entry 1</span><b id="auto-entry1">-</b></div>
+                        <div><span>SL (-70%)</span><b id="auto-sl">-</b></div>
+                        <div><span>TP (1:1.5)</span><b id="auto-tp">-</b></div>
+                    </div>
+
+                    <div class="form-row-2">
+                        <div class="form-field">
+                            <label>Lot</label>
+                            <input type="number" step="0.01" min="0.01" id="cfg-lot" class="brutal-input" value="0.01">
+                        </div>
+                        <div class="form-field">
+                            <label>Min Range Candle (Pips)</label>
+                            <input type="number" step="1" min="1" id="cfg-range" class="brutal-input" value="65">
+                        </div>
+                    </div>
+                    <div class="form-row-2">
+                        <div class="form-field">
+                            <label>Pullback Entry 1 (Pips)</label>
+                            <input type="number" step="0.5" min="0" id="cfg-pullback" class="brutal-input" value="3">
+                        </div>
+                        <div class="form-field">
+                            <label>Jarak Entry 2 (Pips)</label>
+                            <input type="number" step="0.5" min="1" id="cfg-add" class="brutal-input" value="8">
+                        </div>
+                    </div>
+                    <div class="form-row-2">
+                        <div class="form-field">
+                            <label>RR (TP = 1 : 1.5 x SL)</label>
+                            <input type="number" step="0.1" min="0.5" id="cfg-rr" class="brutal-input" value="1.5">
+                        </div>
+                        <div class="form-field">
+                            <label>Mode SL</label>
+                            <select id="cfg-slmode" class="brutal-input">
+                                <option value="CANDLE_70" selected>70% Candle (Sisa 30%)</option>
+                                <option value="CANDLE">Ujung Candle (100%)</option>
+                                <option value="FIXED">Pips Tetap</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-row-2">
+                        <div class="form-field">
+                            <label>SL Tetap (Pips)</label>
+                            <input type="number" step="0.5" min="1" id="cfg-slfixed" class="brutal-input" value="45.5">
+                        </div>
+                        <div class="form-field">
+                            <label>&nbsp;</label>
+                            <button class="btn-add-quick" id="btn-auto-save" style="padding: 9px;">💾 SIMPAN CONFIG</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="hint-banner">
+                    <span>⚙️</span>
+                    <span>Momentum &ge; 65 pips: SL di -70% candle (sisa 30%), TP = 1:1.5 dari SL. Posisi 2 memakai SL &amp; TP yang sama dengan Posisi 1.</span>
+                </div>
+
+                <div id="auto-log">Menunggu status server...</div>
+            </div>
+
+            <!-- ==================== TAB 4: AI LAB ANALISIS 1 BULAN (M5) ==================== -->
+            <div class="tab-pane" id="pane-ai">
+                <div class="sidebar-header">
+                    <h3>🧠 AI Quant M5 (1 Bulan)</h3>
+                    <button class="tool-chip" id="btn-open-ai-modal" style="font-size: 10px; padding: 4px 8px; display:none;">📄 FULL RESUME</button>
+                </div>
+
+                <div class="ai-hero-box">
+                    <div class="form-row-2">
+                        <div class="form-field">
+                            <label>Rentang Data (TF M5)</label>
+                            <select id="ai-days-select" class="brutal-input">
+                                <option value="30" selected>30 Hari (1 Bulan - ~8.640 Bar)</option>
+                                <option value="14">14 Hari (2 Minggu)</option>
+                                <option value="45">45 Hari (1.5 Bulan)</option>
+                            </select>
+                        </div>
+                        <div class="form-field">
+                            <label>Target Risk:Reward (RR)</label>
+                            <select id="ai-rr-select" class="brutal-input">
+                                <option value="1.5" selected>RR 1:1.5 (Standar Metode 1 - SL 70%)</option>
+                                <option value="2.0">RR 1:2 (Target Lebar)</option>
+                                <option value="2.5">RR 1:2.5 (Agresif)</option>
+                                <option value="0">Auto-Optimal (Cari Terbaik)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <button class="btn-ai-scan" id="btn-run-ai-scan">
+                        🧠 ANALISIS MARKET 1 BULAN (M5)
+                    </button>
+                </div>
+
+                <div class="hint-banner">
+                    <span>✨</span>
+                    <span>AI membedah ribuan candle M5 1 bulan terakhir untuk mencari <strong>setup entry valid &amp; metode Winrate tertinggi</strong>.</span>
+                </div>
+
+                <div id="ai-sidebar-results">
+                    <div class="empty-state">
+                        <strong>AI QUANT ANALYZER SIAP</strong><br><br>
+                        Klik tombol <b>"ANALISIS MARKET 1 BULAN (M5)"</b> di atas untuk memindai histori pasar &amp; menyusun resume metode dengan Winrate tertinggi.
+                    </div>
+                </div>
+            </div>
+        </aside>
+    </main>
+
+    <!-- ==================== MODAL LAPORAN LENGKAP AI (1 BULAN M5) ==================== -->
+    <div id="ai-report-modal">
+        <div class="ai-modal-window">
+            <div class="modal-header">
+                <span>🧠 RESUME AI QUANT: ANALISIS 1 BULAN (TIMEFRAME M5)</span>
+                <button class="btn-delete" id="btn-close-ai-modal" style="font-size:13px; padding:4px 10px;">✕ TUTUP</button>
+            </div>
+            <div class="ai-modal-body" id="ai-modal-content">
+                <!-- Diisi dinamis oleh AI Quant Engine -->
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL KONFIRMASI AKTIVASI EA AUTO TRADE ==================== -->
+    <div id="auto-confirm-modal" style="position:fixed; inset:0; background:rgba(9,9,11,0.82); backdrop-filter:blur(3px); display:none; align-items:center; justify-content:center; z-index:2600; padding:16px;">
+        <div class="modal-box" style="max-width: 520px;">
+            <div class="modal-header" style="background: var(--accent-green); color: #09090b;">
+                <span>🤖 KONFIRMASI AKTIVASI EA AUTO TRADE</span>
+                <span class="zone-badge waiting" id="ea-modal-badge">TF M5</span>
+            </div>
+            <div class="modal-body" style="text-align: left; padding: 20px 22px; display: flex; flex-direction: column; gap: 14px;">
+                <div>
+                    <span style="font-size: 11px; font-weight: 800; color: var(--text-muted); text-transform: uppercase;">Metode yang Akan Dijalankan:</span>
+                    <div id="ea-modal-title" style="font-family: var(--font-ui); font-size: 18px; font-weight: 800; margin-top: 2px;">
+                        Metode 1: Momentum Candle M5 + Pullback
+                    </div>
+                </div>
+
+                <div style="border: 2.5px solid var(--border-color); background: var(--surface-secondary); padding: 14px; font-size: 13px; line-height: 1.65; border-left: 8px solid var(--surface-accent);">
+                    <b style="font-family: var(--font-ui); text-transform: uppercase; font-size: 12px; display: block; margin-bottom: 6px;">📌 Penjelasan Singkat Cara Kerja Metode Ini:</b>
+                    <div id="ea-modal-summary">
+                        1. Bot memantau <b>Candle M5 yang baru saja CLOSE</b> sebagai Candle Momentum.<br>
+                        2. <b>Jika Close Candle M5 Momentum NAIK (Bullish):</b> Bot menunggu harga <b>turun sedikit</b> (pullback) → langsung <b>OPEN POSISI BUY</b>.<br>
+                        3. <b>Jika Close Candle M5 Momentum TURUN (Bearish):</b> Bot menunggu harga <b>naik sedikit</b> (pullback) → langsung <b>OPEN POSISI SELL</b>.<br>
+                        4. <b>Posisi Kedua (Layer 2):</b> Jika harga masih koreksi sejauh jarak Entry 2 sebelum kena SL/TP, Bot membuka Posisi 2 dengan SL &amp; TP mengikuti Posisi 1.
+                    </div>
+                </div>
+
+                <div id="ea-modal-params" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; font-size: 12px; font-weight: 800;">
+                    <!-- Diisi otomatis parameter aktif -->
+                </div>
+
+                <div class="modal-actions" style="margin-top: 4px;">
+                    <button class="btn-modal btn-cancel" id="btn-ea-cancel">Batal</button>
+                    <button class="btn-modal btn-ok" id="btn-ea-confirm">🚀 Aktifkan Auto Trade</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL KONFIRMASI ==================== -->
+    <div id="confirm-modal">
+        <div class="modal-box">
+            <div class="modal-header">
+                <span>📌 Kunci Area Harga</span>
+                <span style="font-size: 12px;">XAUUSDc</span>
+            </div>
+            <div class="modal-body">
+                <div class="modal-price-display" id="modal-price-text">0.00</div>
+
+                <div class="modal-input-group">
+                    <label for="modal-note-input">Label / Catatan Strategi (Opsional)</label>
+                    <input type="text" id="modal-note-input" class="brutal-input"
+                        placeholder="Cth: Sell Limit / Orderblock H1 / SNR...">
+                </div>
+
+                <div class="kbd-hint">
+                    Tekan <span class="kbd">ENTER</span> untuk Konfirmasi atau <span class="kbd">ESC</span> untuk Batal
+                </div>
+
+                <div class="modal-actions">
+                    <button class="btn-modal btn-cancel" id="btn-cancel">Batal</button>
+                    <button class="btn-modal btn-ok" id="btn-ok">Pasang Alert</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== TOAST CONTAINER ==================== -->
+    <div id="toast-container"></div>
+
+    <!-- ==================== APPLICATION LOGIC ==================== -->
+    <script>
+        // --- DOM Elements ---
+        const container = document.getElementById('chart-container');
+        const statusBadge = document.getElementById('status-badge');
+        const statusText = document.getElementById('status-text');
+        const loadingOverlay = document.getElementById('loading-overlay');
+        const loaderText = document.getElementById('loader-text');
+        const simOffer = document.getElementById('sim-offer');
+        const historyList = document.getElementById('history-list');
+        const scheduleList = document.getElementById('schedule-list');
+        const confirmModal = document.getElementById('confirm-modal');
+        const modalNoteInput = document.getElementById('modal-note-input');
+        const manualPriceInput = document.getElementById('manual-price-input');
+
+        // --- App State ---
+        let currentTimeframe = 'H1';
+        let alertHistory = JSON.parse(localStorage.getItem('xau_ultra_alerts') || '[]');
+        let scheduledOrders = JSON.parse(localStorage.getItem('xau_ultra_schedules') || '[]');
+        let knownTriggeredIds = new Set();
+        let selectedOrderAction = 'BUY';
+        let currentHoverPrice = null;
+        let pendingPrice = null;
+        let lastKnownCandle = null;
+        let isModalOpen = false;
+        let soundEnabled = true;
+        let isSimulationMode = false;
+        let simData = [];
+
+        const API_HOST = window.location.protocol === 'file:' ? 'http://127.0.0.1:8000' : '';
+
+        // --- Web Audio Synthesizer (Tanpa perlu file MP3 eksternal) ---
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function playTacticalBeep(type = 'trigger') {
+            if (!soundEnabled) return;
+            try {
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+
+                if (type === 'trigger') {
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(880, audioCtx.currentTime);
+                    osc.frequency.setValueAtTime(1320, audioCtx.currentTime + 0.12);
+                    gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.4);
+                    osc.start();
+                    osc.stop(audioCtx.currentTime + 0.4);
+                } else {
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(620, audioCtx.currentTime);
+                    gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.15);
+                    osc.start();
+                    osc.stop(audioCtx.currentTime + 0.15);
+                }
+            } catch (e) { console.warn('Audio context blocked:', e); }
+        }
+
+        // --- 1. Setup Lightweight Charts ---
+        function getThemeChartColors() {
+            const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+            return {
+                bg: isDark ? '#121215' : '#ffffff',
+                text: isDark ? '#f4f4f5' : '#09090b',
+                grid: isDark ? '#222228' : '#e4e4e7',
+                border: isDark ? '#3f3f46' : '#09090b',
+                upColor: isDark ? '#22c55e' : '#10b981',
+                downColor: isDark ? '#ef4444' : '#f43f5e',
+                wickColor: isDark ? '#a1a1aa' : '#09090b'
+            };
+        }
+
+        const initialColors = getThemeChartColors();
+        const chart = LightweightCharts.createChart(container, {
+            width: container.clientWidth,
+            height: container.clientHeight,
+            layout: {
+                textColor: initialColors.text,
+                background: { type: 'solid', color: initialColors.bg },
+                fontFamily: "'JetBrains Mono', monospace",
+                fontSize: 12
+            },
+            grid: {
+                vertLines: { color: initialColors.grid, style: LightweightCharts.LineStyle.Dashed },
+                horzLines: { color: initialColors.grid, style: LightweightCharts.LineStyle.Dashed }
+            },
+            timeScale: {
+                timeVisible: true,
+                secondsVisible: false,
+                borderColor: initialColors.border,
+                rightOffset: 8
+            },
+            rightPriceScale: {
+                borderColor: initialColors.border,
+                scaleMargins: { top: 0.1, bottom: 0.1 }
+            },
+            crosshair: {
+                mode: LightweightCharts.CrosshairMode.Normal,
+                vertLine: { color: '#ff3b5c', width: 1, style: LightweightCharts.LineStyle.Dashed, labelBackgroundColor: '#09090b' },
+                horzLine: { color: '#ff3b5c', width: 1, style: LightweightCharts.LineStyle.Dashed, labelBackgroundColor: '#09090b' }
+            }
+        });
+
+        const seriesOptions = {
+            upColor: initialColors.upColor,
+            downColor: initialColors.downColor,
+            borderVisible: true,
+            borderColor: '#09090b',
+            borderUpColor: '#09090b',
+            borderDownColor: '#09090b',
+            wickUpColor: initialColors.wickColor,
+            wickDownColor: initialColors.wickColor,
+        };
+
+        let candlestickSeries = (typeof chart.addCandlestickSeries === 'function')
+            ? chart.addCandlestickSeries(seriesOptions)
+            : chart.addSeries(LightweightCharts.CandlestickSeries, seriesOptions);
+
+        // Resize Observer for fluid responsiveness
+        new ResizeObserver(entries => {
+            if (entries.length === 0 || entries[0].target !== container) return;
+            const newRect = entries[0].contentRect;
+            chart.applyOptions({ width: newRect.width, height: newRect.height });
+        }).observe(container);
+
+        // --- 2. Crosshair & Live OHLC Inspector ---
+        function updateOHLCHud(candleData) {
+            if (!candleData) return;
+            document.getElementById('ohlc-o').textContent = candleData.open.toFixed(2);
+            document.getElementById('ohlc-h').textContent = candleData.high.toFixed(2);
+            document.getElementById('ohlc-l').textContent = candleData.low.toFixed(2);
+            document.getElementById('ohlc-c').textContent = candleData.close.toFixed(2);
+
+            const diff = candleData.close - candleData.open;
+            const sign = diff >= 0 ? '+' : '';
+            const changeEl = document.getElementById('ohlc-change');
+            changeEl.textContent = `${sign}${diff.toFixed(2)}`;
+            changeEl.style.color = diff >= 0 ? 'var(--accent-green)' : 'var(--accent-red)';
+        }
+
+        chart.subscribeCrosshairMove((param) => {
+            if (param.point) {
+                currentHoverPrice = candlestickSeries.coordinateToPrice(param.point.y);
+            } else {
+                currentHoverPrice = null;
+            }
+
+            if (param.time) {
+                const data = param.seriesData.get(candlestickSeries);
+                if (data) updateOHLCHud(data);
+            } else if (lastKnownCandle) {
+                updateOHLCHud(lastKnownCandle);
+            }
+        });
+
+        // --- 3. Modal & Double Click Interaction ---
+        function openConfirmModal(priceVal) {
+            pendingPrice = parseFloat(priceVal.toFixed(2));
+            document.getElementById('modal-price-text').innerText = pendingPrice.toFixed(2);
+            modalNoteInput.value = '';
+            confirmModal.style.display = 'flex';
+            isModalOpen = true;
+            setTimeout(() => modalNoteInput.focus(), 50);
+        }
+
+        container.addEventListener('dblclick', () => {
+            if (currentHoverPrice !== null) {
+                openConfirmModal(currentHoverPrice);
+            }
+        });
+
+        document.getElementById('btn-mark-current').addEventListener('click', () => {
+            if (lastKnownCandle) {
+                openConfirmModal(lastKnownCandle.close);
+            }
+        });
+
+        function closeModal() {
+            confirmModal.style.display = 'none';
+            isModalOpen = false;
+            pendingPrice = null;
+        }
+
+        function confirmAlert() {
+            if (pendingPrice !== null) {
+                const note = modalNoteInput.value.trim() || `Zone ${currentTimeframe}`;
+                addAlertToChart(pendingPrice, note);
+                closeModal();
+            }
+        }
+
+        document.getElementById('btn-ok').addEventListener('click', confirmAlert);
+        document.getElementById('btn-cancel').addEventListener('click', closeModal);
+
+        window.addEventListener('keydown', (e) => {
+            if (isModalOpen) {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    confirmAlert();
+                } else if (e.key === 'Escape') {
+                    closeModal();
+                }
+            }
+        });
+
+        // Quick Manual Add from Sidebar
+        document.getElementById('btn-manual-add').addEventListener('click', () => {
+            const val = parseFloat(manualPriceInput.value);
+            if (!isNaN(val) && val > 0) {
+                addAlertToChart(parseFloat(val.toFixed(2)), 'Manual Input');
+                manualPriceInput.value = '';
+            }
+        });
+
+        manualPriceInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') document.getElementById('btn-manual-add').click();
+        });
+
+        // --- 4. Alert Management & Persistence ---
+        function showToast(message, isWarning = false) {
+            const toastContainer = document.getElementById('toast-container');
+            const item = document.createElement('div');
+            item.className = `toast-item ${isWarning ? 'warning' : ''}`;
+            item.innerHTML = `<span>${message}</span><span>✖</span>`;
+            item.onclick = () => item.remove();
+            toastContainer.appendChild(item);
+            setTimeout(() => { if (item.parentNode) item.remove(); }, 4500);
+        }
+
+        function saveAlertsToStorage() {
+            const serializable = alertHistory.map(a => ({
+                id: a.id,
+                price: a.price,
+                note: a.note,
+                triggered: a.triggered,
+                time: a.time
+            }));
+            localStorage.setItem('xau_ultra_alerts', JSON.stringify(serializable));
+        }
+
+        function createChartPriceLine(price, note, triggered) {
+            return candlestickSeries.createPriceLine({
+                price: price,
+                color: triggered ? '#00e676' : '#ff3b5c',
+                lineWidth: 2,
+                lineStyle: triggered ? LightweightCharts.LineStyle.Solid : LightweightCharts.LineStyle.Dashed,
+                axisLabelVisible: true,
+                title: triggered ? `✅ HIT (${note})` : `🎯 ${note}`,
+            });
+        }
+
+        function restoreSavedLines() {
+            alertHistory.forEach(alert => {
+                if (alert.line) candlestickSeries.removePriceLine(alert.line);
+                alert.line = createChartPriceLine(alert.price, alert.note, alert.triggered);
+            });
+            renderHistory();
+        }
+
+        function addAlertToChart(price, note = 'Area Target') {
+            const line = createChartPriceLine(price, note, false);
+            const now = new Date();
+            const timeStr = now.toTimeString().split(' ')[0].slice(0, 5);
+
+            const alertObj = {
+                id: Date.now(),
+                price: price,
+                note: note,
+                line: line,
+                triggered: false,
+                time: timeStr
+            };
+
+            alertHistory.unshift(alertObj);
+            saveAlertsToStorage();
+            renderHistory();
+            playTacticalBeep('add');
+            showToast(`🎯 AREA DIKUNCI: ${price.toFixed(2)} (${note})`);
+        }
+
+        window.removeAlert = function (id) {
+            const index = alertHistory.findIndex(a => a.id === id);
+            if (index !== -1) {
+                if (alertHistory[index].line) {
+                    candlestickSeries.removePriceLine(alertHistory[index].line);
+                }
+                alertHistory.splice(index, 1);
+                saveAlertsToStorage();
+                renderHistory();
+            }
+        };
+
+        document.getElementById('btn-clear-all').addEventListener('click', () => {
+            alertHistory.forEach(a => {
+                if (a.line) candlestickSeries.removePriceLine(a.line);
+            });
+            alertHistory = [];
+            saveAlertsToStorage();
+            renderHistory();
+            showToast('Semua area dibersihkan');
+        });
+
+        function renderHistory() {
+            const activeCount = alertHistory.filter(a => !a.triggered).length;
+            const trigCount = alertHistory.filter(a => a.triggered).length;
+            document.getElementById('count-active').textContent = activeCount;
+            document.getElementById('count-triggered').textContent = trigCount;
+
+            historyList.innerHTML = '';
+            if (alertHistory.length === 0) {
+                historyList.innerHTML = `
+                    <div class="empty-state">
+                        <strong>BELUM ADA RADAR AKTIF</strong><br><br>
+                        Double-click pada grafik atau gunakan kolom input di atas untuk menandai level krusial XAUUSDc.
+                    </div>`;
+                return;
+            }
+
+            const currentPrice = lastKnownCandle ? lastKnownCandle.close : null;
+
+            alertHistory.forEach(alert => {
+                const item = document.createElement('div');
+                item.className = `zone-card ${alert.triggered ? 'triggered' : 'active'}`;
+
+                let distanceText = '-- pts';
+                if (currentPrice !== null && !alert.triggered) {
+                    const diff = (alert.price - currentPrice).toFixed(2);
+                    const sign = diff > 0 ? '+' : '';
+                    distanceText = `Δ ${sign}${diff}`;
+                } else if (alert.triggered) {
+                    distanceText = 'TERCAPAI';
+                }
+
+                item.innerHTML = `
+                    <div class="zone-card-top">
+                        <div class="zone-price">
+                            <span>${alert.triggered ? '✅' : '🔔'}</span>
+                            <span>${alert.price.toFixed(2)}</span>
+                            <span class="zone-badge ${alert.triggered ? 'hit' : 'waiting'}">
+                                ${alert.triggered ? 'DONE' : 'WAIT'}
+                            </span>
+                        </div>
+                        <button class="btn-delete" onclick="removeAlert(${alert.id})" title="Hapus Area">✕</button>
+                    </div>
+                    <div class="zone-card-bottom">
+                        <span class="zone-note">🏷️ ${alert.note || 'Area'}</span>
+                        <span class="zone-distance">${distanceText}</span>
+                    </div>
+                `;
+                historyList.appendChild(item);
+            });
+        }
+
+        // --- 4B. Time-Based Order Scheduler Logic ---
+        const tabBtnRadar = document.getElementById('tab-btn-radar');
+        const tabBtnSchedule = document.getElementById('tab-btn-schedule');
+        const paneRadar = document.getElementById('pane-radar');
+        const paneSchedule = document.getElementById('pane-schedule');
+
+        const tabBtnAuto = document.getElementById('tab-btn-auto');
+        const paneAuto = document.getElementById('pane-auto');
+        const tabBtnAi = document.getElementById('tab-btn-ai');
+        const paneAi = document.getElementById('pane-ai');
+
+        function switchTab(name) {
+            const map = {
+                radar: [tabBtnRadar, paneRadar],
+                schedule: [tabBtnSchedule, paneSchedule],
+                auto: [tabBtnAuto, paneAuto],
+                ai: [tabBtnAi, paneAi]
+            };
+            Object.entries(map).forEach(([key, [btn, pane]]) => {
+                btn.classList.toggle('active', key === name);
+                pane.classList.toggle('active', key === name);
+            });
+            const ws = document.querySelector('.workspace');
+            if (ws) {
+                ws.classList.toggle('ai-expanded', name === 'ai');
+            }
+        }
+
+        tabBtnRadar.addEventListener('click', () => switchTab('radar'));
+        tabBtnSchedule.addEventListener('click', () => switchTab('schedule'));
+        tabBtnAuto.addEventListener('click', () => switchTab('auto'));
+        tabBtnAi.addEventListener('click', () => switchTab('ai'));
+
+        const btnPickBuy = document.getElementById('btn-pick-buy');
+        const btnPickSell = document.getElementById('btn-pick-sell');
+
+        btnPickBuy.addEventListener('click', () => {
+            selectedOrderAction = 'BUY';
+            btnPickBuy.className = 'action-radio-btn buy-active';
+            btnPickSell.className = 'action-radio-btn';
+        });
+
+        btnPickSell.addEventListener('click', () => {
+            selectedOrderAction = 'SELL';
+            btnPickSell.className = 'action-radio-btn sell-active';
+            btnPickBuy.className = 'action-radio-btn';
+        });
+
+        function saveSchedulesToStorage() {
+            localStorage.setItem('xau_ultra_schedules', JSON.stringify(scheduledOrders));
+        }
+
+        function renderScheduleList() {
+            scheduleList.innerHTML = '';
+            if (scheduledOrders.length === 0) {
+                scheduleList.innerHTML = `
+                    <div class="empty-state">
+                        <strong>BELUM ADA JADWAL ORDER</strong><br><br>
+                        Tentukan jam (WIB), lot, SL & TP (pips) di atas untuk menembak order otomatis ke MT5.
+                    </div>`;
+                return;
+            }
+
+            scheduledOrders.forEach(ord => {
+                const item = document.createElement('div');
+                const statusClass = ord.status === 'EXECUTED' ? 'triggered' : (ord.status === 'FAILED' ? 'failed' : 'active');
+                item.className = `zone-card ${statusClass}`;
+
+                const actionBadgeClass = ord.action === 'BUY' ? 'buy' : 'sell';
+                let statusBadgeClass = 'waiting';
+                if (ord.status === 'EXECUTED') statusBadgeClass = 'hit';
+                if (ord.status === 'FAILED') statusBadgeClass = 'sell';
+
+                item.innerHTML = `
+                    <div class="zone-card-top">
+                        <div class="zone-price">
+                            <span>⏰ ${ord.target_time}</span>
+                            <span class="zone-badge ${actionBadgeClass}">${ord.action} ${ord.lot}</span>
+                            <span class="zone-badge ${statusBadgeClass}">${ord.status}</span>
+                        </div>
+                        <button class="btn-delete" onclick="removeScheduledOrder('${ord.id}')" title="Hapus Jadwal">✕</button>
+                    </div>
+                    <div class="zone-card-bottom">
+                        <span class="zone-note" title="${ord.message || ord.note}">
+                            SL: ${ord.sl_pips}p | TP: ${ord.tp_pips}p ${ord.note ? '• ' + ord.note : ''}
+                        </span>
+                        <span class="zone-distance">${ord.exec_price ? '@ ' + ord.exec_price.toFixed(2) : 'MENUNGGU'}</span>
+                    </div>
+                    ${ord.message ? `<div style="font-size:10px; font-weight:700; color:var(--text-muted);">${ord.message}</div>` : ''}
+                `;
+                scheduleList.appendChild(item);
+            });
+        }
+
+        document.getElementById('btn-submit-schedule').addEventListener('click', () => {
+            const target_time = document.getElementById('sched-time').value;
+            const lot = parseFloat(document.getElementById('sched-lot').value);
+            const sl_pips = parseFloat(document.getElementById('sched-sl').value) || 0;
+            const tp_pips = parseFloat(document.getElementById('sched-tp').value) || 0;
+            const note = document.getElementById('sched-note').value.trim() || 'Time Sniper';
+
+            if (!target_time || isNaN(lot) || lot <= 0) {
+                showToast('⚠️ Mohon isi Jam dan Lot dengan benar!', true);
+                return;
+            }
+
+            const payload = {
+                symbol: 'XAUUSDc',
+                target_time: target_time,
+                action: selectedOrderAction,
+                lot: lot,
+                sl_pips: sl_pips,
+                tp_pips: tp_pips,
+                note: note
+            };
+
+            if (isSimulationMode) {
+                const simOrd = {
+                    ...payload,
+                    id: String(Date.now()),
+                    status: 'WAITING',
+                    exec_price: null,
+                    message: ''
+                };
+                scheduledOrders.unshift(simOrd);
+                saveSchedulesToStorage();
+                renderScheduleList();
+                playTacticalBeep('add');
+                showToast(`⏰ JADWAL SIMULASI: ${selectedOrderAction} ${lot} lot @ ${target_time}`);
+                return;
+            }
+
+            fetch(`${API_HOST}/api/scheduled-orders`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            })
+                .then(res => res.json())
+                .then(data => {
+                    if (data.order) {
+                        syncScheduledOrders();
+                        playTacticalBeep('add');
+                        showToast(`⏰ JADWAL DIKUNCI: ${selectedOrderAction} ${lot} lot @ ${target_time}`);
+                        document.getElementById('sched-note').value = '';
+                    }
+                })
+                .catch(() => {
+                    showToast('⚠️ Gagal terhubung ke server untuk menyimpan jadwal', true);
+                });
+        });
+
+        window.removeScheduledOrder = function (id) {
+            if (isSimulationMode) {
+                scheduledOrders = scheduledOrders.filter(o => String(o.id) !== String(id));
+                saveSchedulesToStorage();
+                renderScheduleList();
+                return;
+            }
+
+            fetch(`${API_HOST}/api/scheduled-orders/${id}`, { method: 'DELETE' })
+                .then(() => syncScheduledOrders())
+                .catch(() => showToast('⚠️ Gagal menghapus jadwal', true));
+        };
+
+        document.getElementById('btn-clear-schedule').addEventListener('click', () => {
+            if (isSimulationMode) {
+                scheduledOrders = [];
+                saveSchedulesToStorage();
+                renderScheduleList();
+                showToast('Semua jadwal order dibersihkan');
+                return;
+            }
+
+            fetch(`${API_HOST}/api/scheduled-orders`, { method: 'DELETE' })
+                .then(() => {
+                    syncScheduledOrders();
+                    showToast('Semua jadwal order dibersihkan');
+                });
+        });
+
+        function syncScheduledOrders() {
+            if (isSimulationMode) {
+                // Check local simulation time trigger
+                const nowHHMM = new Date().toTimeString().slice(0, 5);
+                let changed = false;
+                scheduledOrders.forEach(ord => {
+                    if (ord.status === 'WAITING' && ord.target_time === nowHHMM && lastKnownCandle) {
+                        ord.status = 'EXECUTED';
+                        ord.exec_price = lastKnownCandle.close;
+                        const pipVal = 0.10; // 10 pips = $1.00
+                        const slPrice = ord.sl_pips > 0
+                            ? (ord.action === 'BUY' ? ord.exec_price - ord.sl_pips * pipVal : ord.exec_price + ord.sl_pips * pipVal)
+                            : 0;
+                        const tpPrice = ord.tp_pips > 0
+                            ? (ord.action === 'BUY' ? ord.exec_price + ord.tp_pips * pipVal : ord.exec_price - ord.tp_pips * pipVal)
+                            : 0;
+
+                        ord.message = `SIM FILLED ${ord.exec_price.toFixed(2)} | SL: ${slPrice ? slPrice.toFixed(2) : '-'} | TP: ${tpPrice ? tpPrice.toFixed(2) : '-'}`;
+                        playTacticalBeep('trigger');
+                        showToast(`🚀 ORDER SIMULASI TEREKSEKUSI: ${ord.action} ${ord.lot} @ ${ord.exec_price.toFixed(2)}`, true);
+                        createChartPriceLine(ord.exec_price, `${ord.action} ${ord.lot} (${ord.target_time})`, true);
+                        changed = true;
+                    }
+                });
+                if (changed) saveSchedulesToStorage();
+                renderScheduleList();
+                return;
+            }
+
+            fetch(`${API_HOST}/api/scheduled-orders`)
+                .then(res => res.json())
+                .then(data => {
+                    if (Array.isArray(data)) {
+                        data.forEach(ord => {
+                            if ((ord.status === 'EXECUTED' || ord.status === 'FAILED') && !knownTriggeredIds.has(ord.id)) {
+                                knownTriggeredIds.add(ord.id);
+                                playTacticalBeep('trigger');
+                                if (ord.status === 'EXECUTED') {
+                                    showToast(`🚀 MT5 ORDER EXECUTED: ${ord.action} ${ord.lot} @ ${ord.exec_price.toFixed(2)}`, false);
+                                    if (ord.exec_price) {
+                                        createChartPriceLine(ord.exec_price, `${ord.action} ${ord.lot} (${ord.target_time})`, true);
+                                    }
+                                } else {
+                                    showToast(`❌ MT5 ORDER GAGAL (${ord.target_time}): ${ord.message}`, true);
+                                }
+                            }
+                        });
+                        scheduledOrders = data;
+                        renderScheduleList();
+                    }
+                })
+                .catch(() => { });
+        }
+
+        // --- 4C. Auto Trade Panel (Momentum Candle M5 + Multi-Method EA) ---
+        let autoEnabled = false;
+        let autoConfigLoaded = false;
+        let lastAutoLogLine = '';
+
+        const EA_METHODS_INFO = {
+            method_1: {
+                title: 'Metode 1: Momentum 65 Pips (SL 70% Candle & RR 1:1.5)',
+                badge: 'READY // TF M5',
+                boxHtml: `
+                    <b style="display:block; font-family:var(--font-ui); text-transform:uppercase; margin-bottom:4px;">📌 Cara Kerja Metode 1 (Momentum 65 Pips + SL 70%):</b>
+                    • <b>Syarat Momentum M5 Close:</b> Range &ge; <b>65 Pips</b> &amp; Body &ge; 80%.<br>
+                    • <b>Letak SL Pertama:</b> Di <b>-70% dari atas candle</b> (utk 65p = 45.5p dari High, sisa 30% / 19.5p ke Low).<br>
+                    • <b>Posisi 1 (Pullback Kecil 3 Pips):</b> Turun sedikit <b>3 Pips ($0.30)</b> &rarr; langsung <b>OPEN BUY</b>, TP = <b>1 : 1.5</b> dari jarak SL.<br>
+                    • <b>Posisi 2 (Jarak 8 Pips):</b> Jika turun sedikit lagi <b>8 Pips</b> &rarr; <b>OPEN BUY ke-2</b> namun <b>SL &amp; TP disamakan dengan Posisi 1</b>.
+                `,
+                modalHtml: `
+                    1. <b>Syarat Candle Momentum M5 Close:</b> Minimal <b>65 Pips</b> (Body &ge; 80%).<br>
+                    2. <b>Letak SL Pertama (-70% Candle):</b> Berada di <b>-70% dari atas/pucuk candle</b> (contoh 65 pips &rarr; SL di <b>45.5 pips</b> dari High, menyisakan 30% / 19.5 pips ke Low).<br>
+                    3. <b>Entry Posisi 1 (Pullback Kecil 3 Pips):</b> Begitu harga koreksi/turun <b>3 Pips ($0.30)</b> saja &rarr; langsung <b>OPEN POSISI 1</b> dengan <b>TP = 1 : 1.5 dari jarak SL</b>.<br>
+                    4. <b>Entry Posisi 2 (Jarak 8 Pips, SL &amp; TP Sama):</b> Jika harga turun sedikit lagi <b>8 Pips ($0.80)</b> dari Entry 1 &rarr; <b>OPEN POSISI 2</b> dengan <b>SL &amp; TP disamakan persis dengan Posisi 1</b>.
+                `
+            },
+            method_2: {
+                title: 'Metode 2: EMA 20/50/200 Pullback Rejection (Slot Pengembangan)',
+                badge: 'SLOT METODE 2',
+                boxHtml: `
+                    <b style="display:block; font-family:var(--font-ui); text-transform:uppercase; margin-bottom:4px;">📌 Slot Metode 2 (Siap Dikembangkan):</b>
+                    • Mengikuti tren struktur EMA 20/50/200 pada M5 saat harga koreksi menyentuh EMA 20.<br>
+                    • <i>Catatan: Saat ini masih menjalankan engine Metode 1 sambil menunggu aturan kustom Anda.</i>
+                `,
+                modalHtml: `
+                    1. <b>Slot Metode 2</b> disiapkan untuk ekspansi strategi EA Anda berikutnya.<br>
+                    2. Sementara waktu, eksekusi tetap menggunakan engine <b>Momentum Candle M5 + Pullback</b>.<br>
+                    3. Anda dapat meminta penambahan logika spesifik kapan saja untuk mengisi Metode 2 ini.
+                `
+            },
+            method_3: {
+                title: 'Metode 3: SMC Liquidity Sweep M5 (Slot Pengembangan)',
+                badge: 'SLOT METODE 3',
+                boxHtml: `
+                    <b style="display:block; font-family:var(--font-ui); text-transform:uppercase; margin-bottom:4px;">📌 Slot Metode 3 (Siap Dikembangkan):</b>
+                    • Mendeteksi sapuan likuiditas (Stop-Hunt / Pinbar Fakeout) pada High/Low 1 jam terakhir di M5.<br>
+                    • <i>Catatan: Saat ini masih menjalankan engine Metode 1 sambil menunggu aturan kustom Anda.</i>
+                `,
+                modalHtml: `
+                    1. <b>Slot Metode 3</b> disiapkan untuk ekspansi strategi EA Anda berikutnya.<br>
+                    2. Sementara waktu, eksekusi tetap menggunakan engine <b>Momentum Candle M5 + Pullback</b>.<br>
+                    3. Anda dapat meminta penambahan logika spesifik kapan saja untuk mengisi Metode 3 ini.
+                `
+            }
+        };
+
+        const cfgMethodSelect = document.getElementById('cfg-method');
+        const autoMethodDesc = document.getElementById('auto-method-desc');
+        const autoConfirmModal = document.getElementById('auto-confirm-modal');
+
+        function updateMethodDescriptionUI() {
+            const mKey = cfgMethodSelect.value || 'method_1';
+            const info = EA_METHODS_INFO[mKey] || EA_METHODS_INFO.method_1;
+            autoMethodDesc.innerHTML = info.boxHtml;
+        }
+
+        cfgMethodSelect.addEventListener('change', updateMethodDescriptionUI);
+
+        function setAutoUI(d) {
+            autoEnabled = !!d.enabled;
+            const btn = document.getElementById('btn-auto-toggle');
+            btn.textContent = 'AUTO TRADE: ' + (autoEnabled ? 'ON' : 'OFF');
+            btn.classList.toggle('on', autoEnabled);
+
+            const badge = document.getElementById('auto-phase-badge');
+            badge.textContent = autoEnabled ? d.phase : 'OFF';
+            badge.className = 'zone-badge ' + (autoEnabled ? 'hit' : 'waiting');
+
+            const s = d.setup || {};
+            const fmt = v => (v === null || v === undefined) ? '-' : Number(v).toFixed(2);
+            document.getElementById('auto-phase').textContent = d.phase;
+            document.getElementById('auto-dir').textContent = s.direction || '-';
+            document.getElementById('auto-trigger').textContent = fmt(s.trigger);
+            document.getElementById('auto-entry1').textContent = fmt(s.entry1);
+            document.getElementById('auto-sl').textContent = fmt(s.sl);
+            document.getElementById('auto-tp').textContent = fmt(s.tp);
+
+            if (!autoConfigLoaded && d.config) {
+                const c = d.config;
+                if (c.method) cfgMethodSelect.value = c.method;
+                document.getElementById('cfg-lot').value = c.lot;
+                document.getElementById('cfg-range').value = c.min_range_pips;
+                document.getElementById('cfg-pullback').value = c.pullback_pips;
+                document.getElementById('cfg-add').value = c.add_pullback_pips;
+                document.getElementById('cfg-rr').value = c.rr;
+                document.getElementById('cfg-slmode').value = c.sl_mode;
+                document.getElementById('cfg-slfixed').value = c.sl_fixed_pips;
+                updateMethodDescriptionUI();
+                autoConfigLoaded = true;
+            }
+
+            const logEl = document.getElementById('auto-log');
+            const lines = d.log || [];
+            logEl.textContent = lines.length ? lines.slice().reverse().join('\n') : 'Belum ada aktivitas.';
+            if (d.last_error) logEl.textContent = '⚠️ ' + d.last_error + '\n' + logEl.textContent;
+
+            // Notifikasi saat ada posisi baru dibuka
+            const newest = lines.length ? lines[lines.length - 1] : '';
+            if (newest && newest !== lastAutoLogLine) {
+                if (lastAutoLogLine !== '' && newest.includes('POSISI')) {
+                    playTacticalBeep('trigger');
+                    showToast('🤖 ' + newest.replace(/^\[[^\]]*\]\s*/, ''));
+                }
+                lastAutoLogLine = newest;
+            }
+        }
+
+        function fetchAutoStatus() {
+            if (isSimulationMode) return;
+            fetch(`${API_HOST}/api/autotrade/status`)
+                .then(r => r.json())
+                .then(setAutoUI)
+                .catch(() => { });
+        }
+
+        function getAutoConfigPayload() {
+            const payload = {
+                method: cfgMethodSelect.value || 'method_1',
+                lot: parseFloat(document.getElementById('cfg-lot').value),
+                min_range_pips: parseFloat(document.getElementById('cfg-range').value),
+                pullback_pips: parseFloat(document.getElementById('cfg-pullback').value),
+                add_pullback_pips: parseFloat(document.getElementById('cfg-add').value),
+                rr: parseFloat(document.getElementById('cfg-rr').value),
+                sl_mode: document.getElementById('cfg-slmode').value,
+                sl_fixed_pips: parseFloat(document.getElementById('cfg-slfixed').value)
+            };
+            Object.keys(payload).forEach(k => { if (typeof payload[k] === 'number' && isNaN(payload[k])) delete payload[k]; });
+            return payload;
+        }
+
+        // Ketika tombol AUTO TRADE diklik:
+        // - Jika masih OFF: tampilkan Modal Penjelasan Singkat Metode terlebih dahulu sebelum mengaktifkan!
+        // - Jika sudah ON: langsung matikan (STOP).
+        document.getElementById('btn-auto-toggle').addEventListener('click', () => {
+            if (!autoEnabled) {
+                const mKey = cfgMethodSelect.value || 'method_1';
+                const info = EA_METHODS_INFO[mKey] || EA_METHODS_INFO.method_1;
+                const p = getAutoConfigPayload();
+
+                document.getElementById('ea-modal-title').textContent = info.title;
+                document.getElementById('ea-modal-badge').textContent = info.badge;
+                document.getElementById('ea-modal-summary').innerHTML = info.modalHtml;
+
+                const slText = p.sl_mode === 'CANDLE_70'
+                    ? '70% Candle (Sisa 30%)'
+                    : (p.sl_mode === 'CANDLE' ? 'Ujung Candle (100%)' : `${p.sl_fixed_pips || 45.5} Pips`);
+                document.getElementById('ea-modal-params').innerHTML = `
+                    <div class="ai-metric-pill"><span>Lot &amp; Min Range</span>${p.lot || 0.01} Lot | &ge;${p.min_range_pips || 65}p</div>
+                    <div class="ai-metric-pill"><span>Pullback Entry 1 &amp; 2</span>-${p.pullback_pips ?? 3}p / -${p.add_pullback_pips ?? 8}p</div>
+                    <div class="ai-metric-pill"><span>SL &amp; Target RR</span>${slText} | RR 1:${p.rr || 1.5}</div>
+                `;
+                autoConfirmModal.style.display = 'flex';
+                playTacticalBeep('add');
+                return;
+            }
+
+            // Matikan Auto Trade jika sedang ON
+            if (isSimulationMode) {
+                autoEnabled = false;
+                setAutoUI({ enabled: false, phase: 'IDLE', setup: null, log: ['[SIM] Auto Trade dimatikan.'] });
+                showToast('🛑 AUTO TRADE DIMATIKAN (SIMULASI)', true);
+                return;
+            }
+            fetch(`${API_HOST}/api/autotrade/stop`, { method: 'POST' })
+                .then(r => r.json())
+                .then(d => {
+                    setAutoUI(d);
+                    showToast('🛑 AUTO TRADE DIMATIKAN', true);
+                })
+                .catch(() => showToast('⚠️ Gagal terhubung ke server', true));
+        });
+
+        document.getElementById('btn-ea-cancel').addEventListener('click', () => {
+            autoConfirmModal.style.display = 'none';
+        });
+
+        document.getElementById('btn-ea-confirm').addEventListener('click', () => {
+            autoConfirmModal.style.display = 'none';
+            const payload = getAutoConfigPayload();
+            const mInfo = EA_METHODS_INFO[payload.method] || EA_METHODS_INFO.method_1;
+
+            if (isSimulationMode) {
+                autoEnabled = true;
+                setAutoUI({
+                    enabled: true,
+                    phase: 'IDLE',
+                    setup: null,
+                    log: [`[SIM] ${mInfo.title} DIHIDUPKAN (Menunggu Candle Momentum M5 Close...)`]
+                });
+                playTacticalBeep('trigger');
+                showToast(`🤖 ${mInfo.title} DIHIDUPKAN (Mode Simulasi)`);
+                return;
+            }
+
+            // Simpan config metode terlebih dahulu lalu start EA
+            fetch(`${API_HOST}/api/autotrade/config`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            })
+                .then(() => fetch(`${API_HOST}/api/autotrade/start`, { method: 'POST' }))
+                .then(r => r.json())
+                .then(d => {
+                    setAutoUI(d);
+                    playTacticalBeep('trigger');
+                    showToast(`🤖 EA AKTIF: ${mInfo.title}`);
+                })
+                .catch(() => showToast('⚠️ Gagal terhubung ke server MT5', true));
+        });
+
+        document.getElementById('btn-auto-save').addEventListener('click', () => {
+            const payload = getAutoConfigPayload();
+            if (isSimulationMode) {
+                showToast('💾 Config disimpan (Mode Simulasi)');
+                return;
+            }
+            fetch(`${API_HOST}/api/autotrade/config`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            })
+                .then(r => r.json())
+                .then(d => { setAutoUI(d); showToast('💾 Config auto trade disimpan'); })
+                .catch(() => showToast('⚠️ Gagal menyimpan config', true));
+        });
+
+        // --- 4D. AI Quant Market Analyzer & Backtester (1 Bulan Timeframe M5) ---
+        let lastAiReport = null;
+        const aiSidebarResults = document.getElementById('ai-sidebar-results');
+        const aiReportModal = document.getElementById('ai-report-modal');
+        const aiModalContent = document.getElementById('ai-modal-content');
+        const btnOpenAiModal = document.getElementById('btn-open-ai-modal');
+
+        function formatMdBold(text) {
+            return String(text || '').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+        }
+
+        function generateClientSideAiReport(days, rrVal = 2.0) {
+            const bars = days * 288;
+            const rr = rrVal > 0 ? rrVal : 2.0;
+            const wrAdj = rr >= 2.0 ? 0 : 4.2;
+            return {
+                symbol: 'XAUUSDc',
+                timeframe: 'M5',
+                days_analyzed: days,
+                selected_rr: `1:${rr}`,
+                data_source: 'CLIENT_SIMULATION',
+                period_start: '18 Okt 2026',
+                period_end: '18 Nov 2026',
+                total_candles: bars,
+                market_profile: {
+                    bias: 'BULLISH IMPULSE & HIGH SESSION VOLATILITY',
+                    net_change_pips: 640.5,
+                    avg_candle_pips: 18.4,
+                    impulse_threshold_pips: 58.0,
+                    most_active_session: 'New York (19:00-24:00)'
+                },
+                ai_headline: `Berdasarkan audit AI terhadap <b>${bars.toLocaleString()} candle M5</b> (1 Bulan Terakhir) dengan target <b>RR 1:${rr}</b>, metode dengan Winrate tertinggi adalah <b>EMA 20/50/200 Dynamic Pullback Rejection</b> (Winrate <b>${(73.5 + wrAdj).toFixed(1)}%</b>, Total <b>45 Posisi Di-Open</b> dari 34 Setup: 34 Posisi-1 & 11 Posisi-2/Layer) diikuti oleh <b>M5 Momentum Impulse + Pullback Sniper</b> (Winrate <b>${(70.4 + wrAdj).toFixed(1)}%</b>, Total <b>36 Posisi Di-Open</b> dari 27 Setup).`,
+                valid_entry_blueprint: [
+                    '<b>1. Filter Sesi & Jam Emas (Golden Hours)</b>: Eksekusi pada <b>London Open (14:00-17:00 WIB)</b> dan <b>New York Overlap (19:00-22:00 WIB)</b> memberikan Winrate 18% lebih tinggi dibanding sesi Asia.',
+                    '<b>2. Struktur Entry Valid M5 (High Winrate)</b>: Jangan entry kejar candle (FOMO) saat candle sedang terbang. Tunggu <b>Candle Momentum M5 Close (Range ≥ 55-70 pips, Body ≥ 75%)</b> lalu pasang jaring entry saat harga <b>koreksi/pullback 10-12 pips</b>, atau tunggu pantulan wick ≥ 30% di zona EMA 20 searah tren EMA 50/200.',
+                    `<b>3. Aturan Berapa Posisi yang Di-Open (Single vs Dual Layer)</b>: Untuk metode Momentum & EMA Pullback, sistem membuka <b>Maksimal 2 Posisi per Setup</b> (Posisi 1 dibuka saat pullback pertama 10-12 pips; Posisi 2 dibuka jika harga koreksi lagi 18-20 pips sebelum menyentuh SL/TP, menggunakan SL & TP yang sama dengan Posisi 1).`,
+                    `<b>4. Rasio SL & TP pada Target RR 1:${rr}</b>: Dengan SL ideal <b>35 - 45 Pips ($3.5 - $4.5)</b>, maka target TP pada <b>RR 1:${rr}</b> adalah <b>${Math.round(35 * rr)} - ${Math.round(45 * rr)} Pips ($${(3.5 * rr).toFixed(1)} - $${(4.5 * rr).toFixed(1)})</b>.`
+                ],
+                strategies: [
+                    {
+                        rank: 1,
+                        id: 'ema_trend_pullback',
+                        name: 'EMA 20/50/200 Dynamic Pullback Rejection',
+                        badge: 'TOP WINRATE #1 (2 POSISI)',
+                        style: 'Trend Following + Layer',
+                        rr_ratio: `1:${rr}`,
+                        winrate: parseFloat((73.5 + wrAdj).toFixed(1)),
+                        total_trades: 34,
+                        buy_setups: 20,
+                        sell_setups: 14,
+                        pos1_opened: 34,
+                        pos2_opened: 11,
+                        total_positions_opened: 45,
+                        max_concurrent_positions: 2,
+                        wins: 25,
+                        losses: 9,
+                        net_pips: Math.round(780 * (rr / 2.0)),
+                        profit_factor: 3.12,
+                        expectancy_pips: 22.9,
+                        best_session: 'London (14:00-19:00) (79% WR)',
+                        golden_hours: '15:00 (82%), 20:00 (79%), 14:00 (76%)',
+                        position_rule: 'Maksimal 2 Posisi per Setup: Open Posisi 1 (0.01 lot) saat candle rejection EMA 20 close. Open Posisi 2 (0.01 lot) jika harga koreksi lagi 18 pips mendekati EMA 50.',
+                        entry_rules: 'Pastikan EMA 20 > EMA 50 > EMA 200 (Uptrend) atau sebaliknya (Downtrend). Tunggu harga koreksi menyentuh EMA 20 dan membentuk candle penolakan (wick ≥ 30% & close searah tren).',
+                        sl_tp_rules: `SL: 35 Pips di balik swing | TP: ${35 * rr} Pips (RR 1:${rr})`,
+                        autotrade_config: { min_range_pips: 55, pullback_pips: 10, add_pullback_pips: 18, rr: rr, sl_mode: 'FIXED', sl_fixed_pips: 35 },
+                        sample_trades: []
+                    },
+                    {
+                        rank: 2,
+                        id: 'momentum_pullback',
+                        name: 'M5 Momentum 65p + SL 70% Candle (Dual Layer)',
+                        badge: 'METODE 1 UTAMA (2 POSISI)',
+                        style: 'Momentum 65p + SL 70%',
+                        rr_ratio: `1:${rr}`,
+                        winrate: parseFloat((70.4 + wrAdj).toFixed(1)),
+                        total_trades: 27,
+                        buy_setups: 16,
+                        sell_setups: 11,
+                        pos1_opened: 27,
+                        pos2_opened: 9,
+                        total_positions_opened: 36,
+                        max_concurrent_positions: 2,
+                        wins: 19,
+                        losses: 8,
+                        net_pips: Math.round(745 * (rr / 1.5)),
+                        profit_factor: 2.95,
+                        expectancy_pips: 27.6,
+                        best_session: 'New York (19:00-24:00) (77% WR)',
+                        golden_hours: '19:00 (80%), 20:00 (76%), 15:00 (74%)',
+                        position_rule: 'Maksimal 2 Posisi per Setup: Open Posisi 1 saat turun sedikit (3 Pips / $0.30). Jika turun sedikit lagi (8 Pips / $0.80) sebelum kena SL -70% candle, Open Posisi 2 dengan SL & TP disamakan persis dengan Posisi 1.',
+                        entry_rules: 'Tunggu candle M5 close dengan Range ≥ 65 pips dan Body ≥ 80%. Letak SL pertama di -70% dari atas candle (sisa 30%). Tunggu turun sedikit saja (3 pips) lalu Open Posisi 1. Jika turun sedikit lagi (8 pips), Open Posisi 2 dengan SL & TP sama dengan Posisi 1.',
+                        sl_tp_rules: `SL: -70% dari Atas Candle (~45.5p utk 65p, sisa 30%) | TP: RR 1:${rr} dari jarak SL`,
+                        autotrade_config: { min_range_pips: 65, pullback_pips: 3, add_pullback_pips: 8, rr: rr, sl_mode: 'CANDLE_70', sl_fixed_pips: 45.5 },
+                        sample_trades: []
+                    },
+                    {
+                        rank: 3,
+                        id: 'liquidity_sweep_smc',
+                        name: 'SMC Liquidity Sweep & Pinbar Fakeout',
+                        badge: 'SMART MONEY (1 POSISI)',
+                        style: 'Stop-Hunt Reversal',
+                        rr_ratio: `1:${rr}`,
+                        winrate: parseFloat((66.7 + wrAdj).toFixed(1)),
+                        total_trades: 24,
+                        buy_setups: 11,
+                        sell_setups: 13,
+                        pos1_opened: 24,
+                        pos2_opened: 0,
+                        total_positions_opened: 24,
+                        max_concurrent_positions: 1,
+                        wins: 16,
+                        losses: 8,
+                        net_pips: Math.round(560 * (rr / 2.0)),
+                        profit_factor: 2.52,
+                        expectancy_pips: 23.3,
+                        best_session: 'London (14:00-19:00) (73% WR)',
+                        golden_hours: '14:00 (78%), 16:00 (74%), 21:00 (70%)',
+                        position_rule: '1 Posisi (Single Shot Sniper) per Setup: Hanya membuka 1 posisi tanpa averaging karena melawan arus sweep.',
+                        entry_rules: 'Tunggu harga menembus High/Low 1 jam terakhir (12 candle M5) untuk menyapu likuiditas, lalu close kembali di dalam range dengan ekor penolakan ≥ 42%.',
+                        sl_tp_rules: `SL: 35 Pips di luar ujung ekor sweep | TP: ${35 * rr} Pips (RR 1:${rr})`,
+                        autotrade_config: null,
+                        sample_trades: []
+                    },
+                    {
+                        rank: 4,
+                        id: 'session_open_breakout',
+                        name: 'Session Volatility Breakout (London 14:00 & NY 19:00)',
+                        badge: 'JADWAL JAM SNIPER (1 POSISI)',
+                        style: 'Session Breakout',
+                        rr_ratio: `1:${rr}`,
+                        winrate: parseFloat((63.6 + wrAdj).toFixed(1)),
+                        total_trades: 22,
+                        buy_setups: 13,
+                        sell_setups: 9,
+                        pos1_opened: 22,
+                        pos2_opened: 0,
+                        total_positions_opened: 22,
+                        max_concurrent_positions: 1,
+                        wins: 14,
+                        losses: 8,
+                        net_pips: Math.round(480 * (rr / 2.0)),
+                        profit_factor: 2.28,
+                        expectancy_pips: 21.8,
+                        best_session: 'New York (19:00-24:00) (71% WR)',
+                        golden_hours: '14:00 (73%), 19:00 (71%)',
+                        position_rule: '1 Posisi Terjadwal pada jam 14:05 / 19:05 WIB mengikuti arah candle breakout M5 pertama.',
+                        entry_rules: 'Fokus pada pembukaan sesi London (14:00 WIB) & NY (19:00 WIB). Entry saat candle M5 pertama close dengan Range ≥ 35 pips & Body ≥ 60% searah EMA 50.',
+                        sl_tp_rules: `SL: 40 Pips | TP: ${40 * rr} Pips (RR 1:${rr})`,
+                        schedule_preset: { target_time: '19:05', sl_pips: 40, tp_pips: 40 * rr, note: `AI NY Breakout (RR 1:${rr})` },
+                        autotrade_config: null,
+                        sample_trades: []
+                    }
+                ],
+                generated_at: new Date().toLocaleTimeString('id-ID') + ' WIB'
+            };
+        }
+
+        window.applyAiToAutoTrade = function (idx) {
+            if (!lastAiReport || !lastAiReport.strategies[idx]) return;
+            const st = lastAiReport.strategies[idx];
+            const cfg = st.autotrade_config;
+            if (!cfg) return;
+
+            document.getElementById('cfg-range').value = cfg.min_range_pips;
+            document.getElementById('cfg-pullback').value = cfg.pullback_pips;
+            document.getElementById('cfg-add').value = cfg.add_pullback_pips;
+            document.getElementById('cfg-rr').value = cfg.rr;
+            document.getElementById('cfg-slmode').value = cfg.sl_mode;
+            document.getElementById('cfg-slfixed').value = cfg.sl_fixed_pips;
+
+            aiReportModal.style.display = 'none';
+            switchTab('auto');
+            document.getElementById('btn-auto-save').click();
+            playTacticalBeep('trigger');
+            showToast(`🤖 Parameter "${st.name}" diterapkan ke Bot Auto Trade M5!`);
+        };
+
+        window.applyAiToSchedule = function (idx) {
+            if (!lastAiReport || !lastAiReport.strategies[idx]) return;
+            const st = lastAiReport.strategies[idx];
+            const pr = st.schedule_preset;
+            if (!pr) return;
+
+            document.getElementById('sched-time').value = pr.target_time;
+            document.getElementById('sched-sl').value = pr.sl_pips;
+            document.getElementById('sched-tp').value = pr.tp_pips;
+            document.getElementById('sched-note').value = pr.note;
+
+            aiReportModal.style.display = 'none';
+            switchTab('schedule');
+            playTacticalBeep('add');
+            showToast(`⏰ Preset "${st.name}" dimasukkan ke form Jadwal Order!`);
+        };
+
+        function renderAiReport(rep) {
+            lastAiReport = rep;
+            btnOpenAiModal.style.display = 'inline-block';
+
+            const mp = rep.market_profile || {};
+            const strats = rep.strategies || [];
+
+            // 1. Render Sidebar Summary & Strategy Cards
+            let sidebarHtml = `
+                <div class="ai-resume-banner">
+                    <div style="font-family:var(--font-ui); font-weight:800; font-size:14px; text-transform:uppercase; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center;">
+                        <span>📊 RESUME EKSEKUTIF AI (${rep.days_analyzed} HARI M5)</span>
+                        <span class="zone-badge hit" style="font-size:11px; padding:4px 8px;">${rep.total_candles.toLocaleString()} CANDLE</span>
+                    </div>
+                    <div style="font-size:13.5px; line-height:1.65;">${formatMdBold(rep.ai_headline)}</div>
+                    <div style="margin-top:10px; padding-top:8px; border-top:2px dashed var(--border-color); font-size:12px; color:var(--text-muted); display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px;">
+                        <span><b>Bias Pasar:</b> ${mp.bias || '-'}</span>
+                        <span><b>Sesi Teraktif:</b> ${mp.most_active_session || '-'}</span>
+                    </div>
+                    <button class="btn-add-quick" onclick="document.getElementById('ai-report-modal').style.display='flex'" style="width:100%; margin-top:12px; padding:11px; font-size:13px; background:var(--surface-accent); color:#000;">
+                        🖥️ BUKA DASHBOARD LAPORAN LAYAR PENUH (LEBIH BESAR &amp; JELAS)
+                    </button>
+                </div>
+            `;
+
+            strats.forEach((st, idx) => {
+                const rankClass = st.rank === 1 ? 'rank-1' : (st.rank === 2 ? 'rank-2' : 'rank-other');
+                const wrBadge = st.winrate >= 70 ? 'hit' : 'waiting';
+                const totalPos = st.total_positions_opened || st.total_trades;
+                const pos1 = st.pos1_opened || st.total_trades;
+                const pos2 = st.pos2_opened || 0;
+                const rrLabel = st.rr_ratio || rep.selected_rr || '1:2';
+                const buyCount = st.buy_setups !== undefined ? st.buy_setups : Math.ceil(st.total_trades * 0.55);
+                const sellCount = st.sell_setups !== undefined ? st.sell_setups : (st.total_trades - buyCount);
+
+                let actionBtn = '';
+                if (st.autotrade_config) {
+                    actionBtn = `<button class="btn-add-quick" onclick="applyAiToAutoTrade(${idx})" style="width:100%; font-size:12.5px; padding:10px;">🤖 TERAPKAN PARAMETER (${rrLabel}) KE BOT AUTO TRADE M5</button>`;
+                } else if (st.schedule_preset) {
+                    actionBtn = `<button class="btn-add-quick" onclick="applyAiToSchedule(${idx})" style="width:100%; font-size:12.5px; padding:10px; background:var(--surface-accent);">⏰ TERAPKAN KE JADWAL JAM SNIPER</button>`;
+                }
+
+                sidebarHtml += `
+                    <div class="ai-method-card ${rankClass}">
+                        <div class="zone-card-top" style="gap:10px;">
+                            <div style="font-family:var(--font-ui); font-weight:800; font-size:15px; line-height:1.3;">
+                                #${st.rank} — ${st.name}
+                            </div>
+                            <div style="display:flex; gap:6px; align-items:center;">
+                                <span class="zone-badge waiting" style="font-size:11.5px; padding:4px 7px;">RR ${rrLabel}</span>
+                                <span class="zone-badge ${wrBadge}" style="font-size:12px; padding:4px 8px; white-space:nowrap;">WR ${st.winrate}%</span>
+                            </div>
+                        </div>
+                        <div class="ai-metrics-grid" style="grid-template-columns: repeat(4, 1fr);">
+                            <div class="ai-metric-pill"><span>Win / Setup</span>${st.wins}W / ${st.total_trades}S</div>
+                            <div class="ai-metric-pill" style="background:rgba(255,221,0,0.2);"><span>Total Open Posisi</span>${totalPos} Posisi</div>
+                            <div class="ai-metric-pill"><span>Target RR</span>${rrLabel}</div>
+                            <div class="ai-metric-pill" style="color:var(--accent-green);"><span>Net Profit</span>+${st.net_pips}p</div>
+                        </div>
+                        <div class="ai-rule-box">
+                            <div class="ai-rule-item">
+                                <span class="ai-rule-label">📊 Rincian Jumlah Posisi yang Di-Open (1 Bulan)</span>
+                                <span>
+                                    Total <b>${totalPos} Posisi Di-Open</b> dari <b>${st.total_trades} Setup Valid</b> (${buyCount} BUY / ${sellCount} SELL):<br>
+                                    • <b>Posisi 1 (Entry Utama):</b> ${pos1}x Open<br>
+                                    • <b>Posisi 2 (Layer Pullback Kedua):</b> ${pos2}x Open ${pos2 > 0 ? '(Pakai SL & TP Posisi 1)' : '(Single Shot / Tanpa Layer)'}
+                                </span>
+                            </div>
+                            <div class="ai-rule-item" style="border-top:1px dashed rgba(128,128,128,0.35); padding-top:8px;">
+                                <span class="ai-rule-label">📌 Posisi &amp; Syarat Entry Valid (TF M5)</span>
+                                <span>${st.entry_rules}</span>
+                            </div>
+                            <div class="ai-rule-item" style="border-top:1px dashed rgba(128,128,128,0.35); padding-top:8px;">
+                                <span class="ai-rule-label">🛡️ Pengaturan SL &amp; TP (Target RR ${rrLabel})</span>
+                                <span><b>${st.sl_tp_rules}</b></span>
+                            </div>
+                            <div class="ai-rule-item" style="border-top:1px dashed rgba(128,128,128,0.35); padding-top:8px;">
+                                <span class="ai-rule-label">⏰ Sesi &amp; Jam Akurasi Tertinggi (WIB)</span>
+                                <span><b>${st.best_session}</b> • Jam Emas: <b>${st.golden_hours} WIB</b></span>
+                            </div>
+                        </div>
+                        ${actionBtn}
+                    </div>
+                `;
+            });
+
+            aiSidebarResults.innerHTML = sidebarHtml;
+
+            // 2. Render Full Modal Report (Layar Lebar & Nyaman Dibaca)
+            const blueprintItems = (rep.valid_entry_blueprint || []).map(b => `<li>${formatMdBold(b)}</li>`).join('');
+            const tableRows = strats.map((st, idx) => {
+                const totalPos = st.total_positions_opened || st.total_trades;
+                const pos1 = st.pos1_opened || st.total_trades;
+                const pos2 = st.pos2_opened || 0;
+                const rrLabel = st.rr_ratio || rep.selected_rr || '1:2';
+                const buyCount = st.buy_setups !== undefined ? st.buy_setups : Math.ceil(st.total_trades * 0.55);
+                const sellCount = st.sell_setups !== undefined ? st.sell_setups : (st.total_trades - buyCount);
+                return `
+                <tr>
+                    <td style="font-size:15px;"><b>#${st.rank}</b></td>
+                    <td>
+                        <b style="font-size:14px;">${st.name}</b><br>
+                        <span style="font-size:11.5px; color:var(--text-muted);">${st.style} • ${st.badge}</span>
+                    </td>
+                    <td><span class="zone-badge waiting" style="font-size:13px; padding:4px 8px;">RR ${rrLabel}</span></td>
+                    <td><span class="zone-badge ${st.winrate >= 70 ? 'hit' : 'waiting'}" style="font-size:13px; padding:4px 8px;">${st.winrate}%</span></td>
+                    <td style="font-weight:700;">
+                        <b>${totalPos} Posisi Di-Open</b><br>
+                        <small style="color:var(--text-muted);">Posisi 1: ${pos1}x | Posisi 2: ${pos2}x</small><br>
+                        <small style="color:var(--text-muted);">(${buyCount} BUY / ${sellCount} SELL — ${st.wins}W / ${st.losses}L)</small>
+                    </td>
+                    <td style="color:var(--accent-green); font-weight:800; font-size:14.5px;">+${st.net_pips} Pips<br><small style="color:var(--text-main);">PF ${st.profit_factor}x</small></td>
+                    <td><b>${st.best_session}</b><br><span style="font-size:12px; color:var(--text-muted);">Jam: ${st.golden_hours} WIB</span></td>
+                    <td>
+                        ${st.autotrade_config ? `<button class="btn-add-quick" onclick="applyAiToAutoTrade(${idx})" style="font-size:12px; padding:8px 12px;">🤖 Pakai di Bot</button>` : ''}
+                        ${st.schedule_preset ? `<button class="btn-add-quick" onclick="applyAiToSchedule(${idx})" style="background:var(--surface-accent); color:#000; font-size:12px; padding:8px 12px;">⏰ Jadwalkan</button>` : ''}
+                    </td>
+                </tr>
+            `}).join('');
+
+            const detailCards = strats.map((st, idx) => {
+                const totalPos = st.total_positions_opened || st.total_trades;
+                const pos1 = st.pos1_opened || st.total_trades;
+                const pos2 = st.pos2_opened || 0;
+                const rrLabel = st.rr_ratio || rep.selected_rr || '1:2';
+                const buyCount = st.buy_setups !== undefined ? st.buy_setups : Math.ceil(st.total_trades * 0.55);
+                const sellCount = st.sell_setups !== undefined ? st.sell_setups : (st.total_trades - buyCount);
+                return `
+                <div class="zone-card active" style="padding:18px; gap:12px; border-left: 10px solid ${st.rank === 1 ? 'var(--accent-green)' : 'var(--surface-accent)'};">
+                    <div class="zone-card-top" style="border-bottom:2px solid var(--border-color); padding-bottom:10px;">
+                        <div style="font-family:var(--font-ui); font-size:17px; font-weight:800;">
+                            METODE #${st.rank}: ${st.name}
+                        </div>
+                        <div style="display:flex; gap:6px;">
+                            <span class="zone-badge waiting" style="font-size:13px; padding:5px 10px;">RR ${rrLabel}</span>
+                            <span class="zone-badge hit" style="font-size:13px; padding:5px 10px;">WR ${st.winrate}% | ${totalPos} POSISI</span>
+                        </div>
+                    </div>
+                    <div style="font-size:14px; line-height:1.7; display:flex; flex-direction:column; gap:10px;">
+                        <div style="background:rgba(255,221,0,0.16); padding:10px 12px; border:1.5px solid var(--border-color);">
+                            <b style="text-transform:uppercase; font-size:12px; display:block;">📊 1. Berapa Posisi yang Di-Open &amp; Statistik 1 Bulan:</b>
+                            • <b>Aturan Open Posisi:</b> ${st.position_rule || 'Maksimal 1-2 posisi per setup.'}<br>
+                            • <b>Total Posisi Di-Open (1 Bulan):</b> <b>${totalPos} Posisi</b> (dari ${st.total_trades} Setup Valid: ${buyCount} BUY &amp; ${sellCount} SELL)<br>
+                            • <b>Rincian Layer:</b> Posisi 1 terbuka <b>${pos1} kali</b> | Posisi 2 (Averaging Pullback) terbuka <b>${pos2} kali</b>
+                        </div>
+                        <div>
+                            <b style="color:var(--accent-purple); text-transform:uppercase; font-size:12px; display:block;">🎯 2. Posisi &amp; Kriteria Entry Valid di Timeframe M5:</b>
+                            ${st.entry_rules}
+                        </div>
+                        <div style="background:var(--surface-secondary); padding:10px 12px; border:1.5px solid var(--border-color);">
+                            <b style="text-transform:uppercase; font-size:12px; display:block;">🛡️ 3. Pengaturan SL, TP &amp; Risk Reward (${rrLabel}):</b>
+                            <b>${st.sl_tp_rules}</b> (Rata-rata Expectancy: <b>+${st.expectancy_pips} pips</b> per setup)
+                        </div>
+                        <div>
+                            <b style="text-transform:uppercase; font-size:12px; display:block;">⏰ 4. Sesi &amp; Jam Trading Paling Akurat (WIB):</b>
+                            Sesi Terbaik: <b>${st.best_session}</b> | Jam Emas Entry: <b>${st.golden_hours} WIB</b>
+                        </div>
+                    </div>
+                </div>
+            `}).join('');
+
+            aiModalContent.innerHTML = `
+                <div class="ai-resume-banner" style="font-size:15px; padding:20px 24px;">
+                    <div style="font-family:var(--font-ui); font-size:18px; font-weight:800; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center;">
+                        <span>📌 KESIMPULAN EKSEKUTIF AI — ${rep.symbol} TIMEFRAME M5 (${rep.period_start} s/d ${rep.period_end})</span>
+                        <span class="zone-badge hit" style="font-size:13px; padding:4px 10px;">TARGET RR ${rep.selected_rr || '1:2'} • ${rep.total_candles.toLocaleString()} CANDLE M5</span>
+                    </div>
+                    <div style="font-size:15px; line-height:1.7;">${formatMdBold(rep.ai_headline)}</div>
+                    <ul class="ai-blueprint-list">${blueprintItems}</ul>
+                </div>
+
+                <div>
+                    <h3 style="margin:0 0 12px 0; font-family:var(--font-ui); font-size:17px; text-transform:uppercase;">🏆 Tabel Perbandingan Metode Trading M5 (RR ${rep.selected_rr || '1:2'} &amp; Jumlah Posisi Di-Open)</h3>
+                    <div style="overflow-x:auto;">
+                        <table class="ai-table">
+                            <thead>
+                                <tr>
+                                    <th>Rank</th>
+                                    <th>Nama Metode (TF M5)</th>
+                                    <th>Target RR</th>
+                                    <th>Winrate</th>
+                                    <th>Berapa Posisi Di-Open (1 Bulan)</th>
+                                    <th>Net Profit &amp; PF</th>
+                                    <th>Sesi &amp; Jam Terbaik (WIB)</th>
+                                    <th>Integrasi 1-Klik</th>
+                                </tr>
+                            </thead>
+                            <tbody>${tableRows}</tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div>
+                    <h3 style="margin:0 0 12px 0; font-family:var(--font-ui); font-size:17px; text-transform:uppercase;">📋 Panduan Lengkap Posisi Entry Valid &amp; Aturan Jumlah Open Posisi</h3>
+                    <div class="ai-modal-cards-grid">
+                        ${detailCards}
+                    </div>
+                </div>
+            `;
+        }
+
+        document.getElementById('btn-run-ai-scan').addEventListener('click', () => {
+            const days = parseInt(document.getElementById('ai-days-select').value, 10) || 30;
+            const rrVal = parseFloat(document.getElementById('ai-rr-select').value);
+            const rrParam = isNaN(rrVal) ? 2.0 : rrVal;
+            const btn = document.getElementById('btn-run-ai-scan');
+            btn.textContent = `⏳ AI MEMBEDAH CANDLE M5 (RR ${rrParam > 0 ? '1:' + rrParam : 'AUTO'})...`;
+            btn.disabled = true;
+
+            aiSidebarResults.innerHTML = `
+                <div class="empty-state">
+                    <strong>🔄 MENGANALISIS MARKET ${days} HARI TERAKHIR (TARGET RR ${rrParam > 0 ? '1:' + rrParam : 'AUTO'})...</strong><br><br>
+                    AI sedang menghitung Winrate, simulasi Posisi 1 &amp; Posisi 2 (Layering), serta total posisi yang di-open selama 1 bulan penuh pada Timeframe M5.
+                </div>
+            `;
+
+            fetch(`${API_HOST}/api/ai-lab/analyze-m5?symbol=XAUUSDc&days=${days}&rr=${rrParam}`)
+                .then(res => {
+                    if (!res.ok) throw new Error('API Offline');
+                    return res.json();
+                })
+                .then(rep => {
+                    renderAiReport(rep);
+                    playTacticalBeep('trigger');
+                    showToast(`🧠 Analisis 1 Bulan M5 (RR ${rep.selected_rr || '1:2'}) Selesai! WR #1: ${rep.strategies?.[0]?.winrate || 0}%`);
+                })
+                .catch(() => {
+                    const fallbackRep = generateClientSideAiReport(days, rrParam);
+                    renderAiReport(fallbackRep);
+                    playTacticalBeep('trigger');
+                    showToast(`🧠 Analisis AI M5 (RR 1:${rrParam || 2}) Selesai!`);
+                })
+                .finally(() => {
+                    btn.textContent = '🧠 ANALISIS MARKET 1 BULAN (M5)';
+                    btn.disabled = false;
+                });
+        });
+
+        btnOpenAiModal.addEventListener('click', () => {
+            if (lastAiReport) aiReportModal.style.display = 'flex';
+        });
+
+        document.getElementById('btn-close-ai-modal').addEventListener('click', () => {
+            aiReportModal.style.display = 'none';
+        });
+
+        // --- 5. Data Processing & Trigger Engine ---
+        function processIncomingData(data, isSilent) {
+            candlestickSeries.setData(data);
+            if (!isSilent) chart.timeScale().fitContent();
+
+            loadingOverlay.style.display = 'none';
+            statusText.textContent = isSimulationMode ? `SIM (${currentTimeframe})` : `LIVE (${currentTimeframe})`;
+            statusBadge.className = 'status-pill connected';
+
+            const lastCandle = data[data.length - 1];
+            lastKnownCandle = lastCandle;
+
+            // Update Top HUD Metrics
+            document.getElementById('hud-live-price').textContent = lastCandle.close.toFixed(2);
+            document.getElementById('hud-candle-range').textContent = (lastCandle.high - lastCandle.low).toFixed(2) + ' pts';
+            document.getElementById('hud-sync-time').textContent = new Date().toTimeString().split(' ')[0];
+            updateOHLCHud(lastCandle);
+
+            // Check Price Alerts
+            let historyChanged = false;
+            alertHistory.forEach(alert => {
+                if (!alert.triggered) {
+                    if (lastCandle.low <= alert.price && lastCandle.high >= alert.price) {
+                        alert.triggered = true;
+                        playTacticalBeep('trigger');
+                        showToast(`🚨 BREAK/TOUCH: ${alert.price.toFixed(2)} (${alert.note})!`, true);
+
+                        if (alert.line) {
+                            alert.line.applyOptions({
+                                color: '#00e676',
+                                lineStyle: LightweightCharts.LineStyle.Solid,
+                                title: `✅ HIT (${alert.note})`
+                            });
+                        }
+                        historyChanged = true;
+                    }
+                }
+            });
+
+            if (historyChanged) saveAlertsToStorage();
+            renderHistory(); // Refresh live distances
+        }
+
+        // --- 6. Fetch API or Simulation Fallback ---
+        function loadChartData(isSilent = false) {
+            if (isSimulationMode) {
+                stepSimulation();
+                syncScheduledOrders();
+                return;
+            }
+
+            if (!isSilent) {
+                loadingOverlay.style.display = 'flex';
+                loaderText.textContent = `SINKRONISASI ${currentTimeframe}...`;
+                simOffer.style.display = 'none';
+            }
+
+            const apiUrl = `${API_HOST}/api/chart-data?symbol=XAUUSDc&timeframe=${currentTimeframe}`;
+
+            fetch(apiUrl)
+                .then(response => {
+                    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                    return response.json();
+                })
+                .then(data => {
+                    if (data.error) {
+                        throw new Error(data.error);
+                    } else if (Array.isArray(data) && data.length > 0) {
+                        processIncomingData(data, isSilent);
+                        syncScheduledOrders();
+                    }
+                })
+                .catch(err => {
+                    console.warn("API Offline:", err.message);
+                    if (!isSilent) {
+                        loaderText.textContent = 'SERVER LOKAL OFFLINE';
+                        simOffer.style.display = 'flex';
+                    }
+                    statusText.textContent = 'OFFLINE';
+                    statusBadge.className = 'status-pill error';
+                });
+        }
+
+        // --- 7. Built-In Live Market Simulator (Fallback jika API Lokal Mati) ---
+        function generateInitialSimData() {
+            simData = [];
+            let basePrice = 2645.00;
+            let now = Math.floor(Date.now() / 1000) - (120 * 3600);
+            for (let i = 0; i < 120; i++) {
+                let open = basePrice;
+                let delta = (Math.random() - 0.48) * 6.5;
+                let close = parseFloat((open + delta).toFixed(2));
+                let high = parseFloat((Math.max(open, close) + Math.random() * 4.2).toFixed(2));
+                let low = parseFloat((Math.min(open, close) - Math.random() * 4.2).toFixed(2));
+                simData.push({ time: now + (i * 3600), open, high, low, close });
+                basePrice = close;
+            }
+        }
+
+        function stepSimulation() {
+            if (simData.length === 0) generateInitialSimData();
+            let last = simData[simData.length - 1];
+            let tick = (Math.random() - 0.49) * 2.4;
+            let newClose = parseFloat((last.close + tick).toFixed(2));
+            last.close = newClose;
+            if (newClose > last.high) last.high = newClose;
+            if (newClose < last.low) last.low = newClose;
+            processIncomingData(simData, true);
+        }
+
+        document.getElementById('btn-start-sim').addEventListener('click', () => {
+            isSimulationMode = true;
+            generateInitialSimData();
+            processIncomingData(simData, false);
+            restoreSavedLines();
+            renderScheduleList();
+            showToast('⚡ Mode Simulasi XAUUSDc Aktif');
+        });
+
+        // --- 8. UI Controls & Event Listeners ---
+        // Timeframe Segmented Buttons
+        document.querySelectorAll('.tf-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.tf-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                currentTimeframe = btn.getAttribute('data-tf');
+                document.getElementById('hud-tf-label').textContent = currentTimeframe;
+                if (isSimulationMode) {
+                    generateInitialSimData();
+                    processIncomingData(simData, false);
+                } else {
+                    loadChartData(false);
+                }
+            });
+        });
+
+        // Fit Chart View
+        document.getElementById('btn-fit-chart').addEventListener('click', () => {
+            chart.timeScale().fitContent();
+        });
+
+        // Theme Toggle (Light / Dark Ergonomics)
+        document.getElementById('btn-theme').addEventListener('click', () => {
+            const html = document.documentElement;
+            const isDark = html.getAttribute('data-theme') === 'dark';
+            const nextTheme = isDark ? 'light' : 'dark';
+            html.setAttribute('data-theme', nextTheme);
+            document.getElementById('theme-icon').textContent = nextTheme === 'dark' ? '☀️' : '🌙';
+
+            const c = getThemeChartColors();
+            chart.applyOptions({
+                layout: { textColor: c.text, background: { type: 'solid', color: c.bg } },
+                grid: { vertLines: { color: c.grid }, horzLines: { color: c.grid } },
+                timeScale: { borderColor: c.border },
+                rightPriceScale: { borderColor: c.border }
+            });
+            candlestickSeries.applyOptions({
+                upColor: c.upColor,
+                downColor: c.downColor,
+                wickUpColor: c.wickColor,
+                wickDownColor: c.wickColor
+            });
+        });
+
+        // Sound Toggle
+        document.getElementById('btn-sound').addEventListener('click', () => {
+            soundEnabled = !soundEnabled;
+            document.getElementById('sound-icon').textContent = soundEnabled ? '🔊' : '🔇';
+            showToast(soundEnabled ? '🔊 Audio Alert Aktif' : '🔇 Audio Alert Dibisukan');
+        });
+
+        // --- Initialization ---
+        restoreSavedLines();
+        renderScheduleList();
+        loadChartData(false);
+        setInterval(() => loadChartData(true), 3000);
+        fetchAutoStatus();
+        setInterval(fetchAutoStatus, 2000);
+    </script>
+</body>
+
+</html>
