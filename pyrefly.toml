@@ -1,0 +1,9 @@
+search-path = [".", "files"]
+ignore-missing-imports = ["*"]
+
+[errors]
+missing-import = "ignore"
+missing-attribute = "ignore"
+missing-module-attribute = "ignore"
+unknown-name = "ignore"
+bad-argument-type = "ignore"

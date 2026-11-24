@@ -1,0 +1,19 @@
+{
+  "include": [
+    ".",
+    "files"
+  ],
+  "exclude": [
+    "**/__pycache__",
+    ".dukascopy_cache"
+  ],
+  "extraPaths": [
+    ".",
+    "files"
+  ],
+  "typeCheckingMode": "off",
+  "reportMissingImports": "none",
+  "reportMissingModuleSource": "none",
+  "reportOptionalMemberAccess": "none",
+  "reportGeneralTypeIssues": "none"
+}

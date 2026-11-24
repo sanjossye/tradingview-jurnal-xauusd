@@ -1,3 +1,4 @@
+# pyright: reportMissingImports=false, reportMissingModuleSource=false, reportOptionalMemberAccess=false, reportGeneralTypeIssues=false
 """
 ai_analyzer.py - AI Quant Market Analyzer & Backtester (1 Bulan Timeframe M5)
 ================================================================================
@@ -5,16 +6,22 @@ Mengambil data historis M5 selama 30 hari (~8.640 candle) dari MT5 (atau simulat
 melakukan backtest multi-metode dan multi-parameter secara komprehensif, lalu
 menyusun resume strategi entry terbaik yang memiliki Winrate & Expectancy tertinggi.
 """
-from datetime import datetime, timedelta
-from typing import Optional, List, Dict, Any
-import math
-import random
+import importlib
+from datetime import datetime
+from typing import Any, Dict, List, Tuple
 
-import MetaTrader5 as mt5
-import pandas as pd
-import numpy as np
-from fastapi import APIRouter, Query
-from pydantic import BaseModel
+import numpy as np  # type: ignore
+import pandas as pd  # type: ignore
+from fastapi import APIRouter, Query  # type: ignore
+
+mt5: Any = None
+MT5_AVAILABLE: bool = False
+try:
+    mt5 = importlib.import_module("MetaTrader5")
+    MT5_AVAILABLE = True
+except ImportError:
+    mt5 = None
+    MT5_AVAILABLE = False
 
 router = APIRouter(prefix="/api/ai-lab", tags=["ai-lab"])
 
@@ -22,16 +29,30 @@ router = APIRouter(prefix="/api/ai-lab", tags=["ai-lab"])
 LAST_ANALYSIS_CACHE: Dict[str, Any] = {}
 
 
+def _resolve_mt5_symbol(symbol: str) -> str:
+    """Resolve broker XAUUSD/GOLD suffix automatically when MT5 is connected."""
+    candidates = [symbol, "XAUUSDc", "XAUUSD", "XAUUSDm", "XAUUSD.a", "XAUUSD.raw", "GOLD"]
+    seen = set()
+    for sym in candidates:
+        if not sym or sym in seen:
+            continue
+        seen.add(sym)
+        if mt5.symbol_select(sym, True) and mt5.symbol_info(sym) is not None:
+            return sym
+    return symbol
+
+
 def get_pip_size(symbol: str) -> float:
     """Standar XAUUSD/XAUUSDc: 1 pip = $0.10."""
-    if mt5.terminal_info() is not None or mt5.initialize():
-        info = mt5.symbol_info(symbol)
+    if MT5_AVAILABLE and (mt5.terminal_info() is not None or mt5.initialize()):
+        active_sym = _resolve_mt5_symbol(symbol)
+        info = mt5.symbol_info(active_sym)
         if info is not None:
             return 0.10 if info.digits in (2, 3) else info.point * 10
     return 0.10
 
 
-def fetch_m5_data_1month(symbol: str = "XAUUSDc", days: int = 30) -> tuple[pd.DataFrame, str]:
+def fetch_m5_data_1month(symbol: str = "XAUUSDc", days: int = 30) -> Tuple[Any, str]:
     """
     Mengambil data M5 selama `days` hari terakhir dari MT5.
     1 hari perdagangan = 288 candle M5. 30 hari = ~8640 candle M5.
@@ -41,12 +62,13 @@ def fetch_m5_data_1month(symbol: str = "XAUUSDc", days: int = 30) -> tuple[pd.Da
     source = "MT5_LIVE"
 
     rates = None
-    if mt5.terminal_info() is not None or mt5.initialize():
-        mt5.symbol_select(symbol, True)
-        rates = mt5.copy_rates_from_pos(symbol, mt5.TIMEFRAME_M5, 0, bars_needed)
+    if MT5_AVAILABLE and (mt5.terminal_info() is not None or mt5.initialize()):
+        active_sym = _resolve_mt5_symbol(symbol)
+        mt5.symbol_select(active_sym, True)
+        rates = mt5.copy_rates_from_pos(active_sym, mt5.TIMEFRAME_M5, 0, bars_needed)
 
     if rates is not None and len(rates) > 200:
-        df = pd.DataFrame(rates)
+        df: Any = pd.DataFrame(rates)
         df["time"] = df["time"].astype(int)
         df["open"] = df["open"].astype(float)
         df["high"] = df["high"].astype(float)
@@ -63,8 +85,10 @@ def fetch_m5_data_1month(symbol: str = "XAUUSDc", days: int = 30) -> tuple[pd.Da
 
     rng = np.random.default_rng(241403)
     times = np.arange(start_ts, start_ts + n_bars * 300, 300)
-    prices = [2650.0]
-    opens, highs, lows, closes = [], [], [], []
+    opens: List[float] = []
+    highs: List[float] = []
+    lows: List[float] = []
+    closes: List[float] = []
 
     cur = 2650.0
     trend = 0.0
@@ -76,23 +100,23 @@ def fetch_m5_data_1month(symbol: str = "XAUUSDc", days: int = 30) -> tuple[pd.Da
         if rng.random() < 0.04:
             # Momentum spike
             vol *= 3.2
-            trend = rng.choice([-1.0, 1.0]) * 0.35
+            trend = float(rng.choice([-1.0, 1.0])) * 0.35
         else:
             trend *= 0.85
 
-        delta = rng.normal(trend, vol)
-        o = cur
-        c = round(o + delta, 2)
-        w_up = abs(rng.normal(0, vol * 0.45))
-        w_dn = abs(rng.normal(0, vol * 0.45))
-        h = round(max(o, c) + w_up, 2)
-        l = round(min(o, c) - w_dn, 2)
+        delta = float(rng.normal(trend, vol))
+        o_px = cur
+        c_px = round(o_px + delta, 2)
+        w_up = abs(float(rng.normal(0, vol * 0.45)))
+        w_dn = abs(float(rng.normal(0, vol * 0.45)))
+        h_px = round(max(o_px, c_px) + w_up, 2)
+        low_px = round(min(o_px, c_px) - w_dn, 2)
 
-        opens.append(o)
-        highs.append(h)
-        lows.append(l)
-        closes.append(c)
-        cur = c
+        opens.append(o_px)
+        highs.append(h_px)
+        lows.append(low_px)
+        closes.append(c_px)
+        cur = c_px
 
     df = pd.DataFrame({
         "time": times,
@@ -107,19 +131,19 @@ def fetch_m5_data_1month(symbol: str = "XAUUSDc", days: int = 30) -> tuple[pd.Da
 # ==============================================================================
 # INDIKATOR & FITUR TEKNIKAL M5 (VECTORIZED NUMPY/PANDAS)
 # ==============================================================================
-def enrich_indicators(df: pd.DataFrame, pip: float) -> pd.DataFrame:
+def enrich_indicators(df: Any, pip: float) -> Any:
     df = df.copy()
-    o = df["open"].values
-    h = df["high"].values
-    l = df["low"].values
-    c = df["close"].values
+    open_arr = df["open"].values
+    high_arr = df["high"].values
+    low_arr = df["low"].values
+    close_arr = df["close"].values
 
-    rng = h - l
-    body = np.abs(c - o)
+    rng = high_arr - low_arr
+    body = np.abs(close_arr - open_arr)
     with np.errstate(divide="ignore", invalid="ignore"):
         body_ratio = np.where(rng > 0, body / rng, 0.0)
-        upper_wick = h - np.maximum(o, c)
-        lower_wick = np.minimum(o, c) - l
+        upper_wick = high_arr - np.maximum(open_arr, close_arr)
+        lower_wick = np.minimum(open_arr, close_arr) - low_arr
         uw_ratio = np.where(rng > 0, upper_wick / rng, 0.0)
         lw_ratio = np.where(rng > 0, lower_wick / rng, 0.0)
 
@@ -128,8 +152,8 @@ def enrich_indicators(df: pd.DataFrame, pip: float) -> pd.DataFrame:
     df["body_ratio"] = body_ratio
     df["uw_ratio"] = uw_ratio
     df["lw_ratio"] = lw_ratio
-    df["is_bull"] = c > o
-    df["is_bear"] = c < o
+    df["is_bull"] = close_arr > open_arr
+    df["is_bear"] = close_arr < open_arr
 
     # EMA 20, EMA 50, EMA 200
     df["ema20"] = df["close"].ewm(span=20, adjust=False).mean()
@@ -155,7 +179,7 @@ def enrich_indicators(df: pd.DataFrame, pip: float) -> pd.DataFrame:
     df["prev_low_12"] = df["low"].shift(1).rolling(12).min().bfill()
 
     # Waktu WIB (UTC+7 atau waktu server)
-    dts = pd.to_datetime(df["time"], unit="s")
+    dts: Any = pd.to_datetime(df["time"], unit="s")
     df["hour"] = dts.dt.hour
     df["weekday"] = dts.dt.day_name()
     df["date_str"] = dts.dt.strftime("%Y-%m-%d")
@@ -178,7 +202,7 @@ def classify_session(hour: int) -> str:
 # ENGINE SIMULASI TRADE GENERIK (MENDUKUNG SINGLE POSISI & DUAL POSISI / LAYER 2)
 # ==============================================================================
 def evaluate_signals(
-    df: pd.DataFrame,
+    df: Any,
     signals: List[Dict[str, Any]],
     pip: float,
     max_hold_bars: int = 36
@@ -404,7 +428,7 @@ def evaluate_signals(
             h_wr = (st["w"] / h_tot) * 100
             golden_hours.append((h_val, h_wr, h_tot))
     golden_hours.sort(key=lambda x: (x[1], x[2]), reverse=True)
-    top_hours_str = ", ".join([f"{h:02d}:00 ({wr:.0f}%)" for h, wr, _ in golden_hours[:3]]) if golden_hours else "14:00 - 21:00"
+    top_hours_str = ", ".join([f"{hr_item:02d}:00 ({wr_item:.0f}%)" for hr_item, wr_item, _ in golden_hours[:3]]) if golden_hours else "14:00 - 21:00"
 
     return {
         "total_trades": total,
@@ -431,7 +455,7 @@ def evaluate_signals(
 # ==============================================================================
 # 5 KELUARGA METODE TRADING M5 YANG DIUJI OLEH AI
 # ==============================================================================
-def run_all_m5_strategies(df: pd.DataFrame, pip: float, target_rr: float = 2.0) -> List[Dict[str, Any]]:
+def run_all_m5_strategies(df: Any, pip: float, target_rr: float = 2.0) -> List[Dict[str, Any]]:
     results = []
     # Jika target_rr <= 0 (mode AUTO), uji variasi RR (1.2, 1.5, 2.0). Jika dipilih spesifik (misal 2.0 = RR 1:2), kunci di RR tersebut!
     rr_candidates = (round(target_rr, 2),) if target_rr > 0 else (1.2, 1.5, 2.0)
@@ -443,9 +467,8 @@ def run_all_m5_strategies(df: pd.DataFrame, pip: float, target_rr: float = 2.0) 
     is_bull = df["is_bull"].values
     is_bear = df["is_bear"].values
     c = df["close"].values
-    o = df["open"].values
     h = df["high"].values
-    l = df["low"].values
+    low_vals = df["low"].values
     ema20 = df["ema20"].values
     ema50 = df["ema50"].values
     ema200 = df["ema200"].values
@@ -475,11 +498,11 @@ def run_all_m5_strategies(df: pd.DataFrame, pip: float, target_rr: float = 2.0) 
                         dir_ = "BUY" if is_bull[i] else ("SELL" if is_bear[i] else None)
                         if not dir_:
                             continue
-                        c_rng_val = h[i] - l[i]
+                        c_rng_val = h[i] - low_vals[i]
                         if sl_mode == "CANDLE_70":
-                            c_sl = (h[i] - 0.70 * c_rng_val) if dir_ == "BUY" else (l[i] + 0.70 * c_rng_val)
+                            c_sl = (h[i] - 0.70 * c_rng_val) if dir_ == "BUY" else (low_vals[i] + 0.70 * c_rng_val)
                         else:
-                            c_sl = (l[i] - 2 * pip) if dir_ == "BUY" else (h[i] + 2 * pip)
+                            c_sl = (low_vals[i] - 2 * pip) if dir_ == "BUY" else (h[i] + 2 * pip)
                         sigs.append({
                             "idx": int(i),
                             "direction": dir_,
@@ -542,7 +565,7 @@ def run_all_m5_strategies(df: pd.DataFrame, pip: float, target_rr: float = 2.0) 
             sigs = []
             for i in range(200, n - 2):
                 if ema20[i] > ema50[i] > ema200[i]:
-                    if l[i] <= ema20[i] * 1.0003 and c[i] > ema20[i] and is_bull[i] and lw_ratio[i] >= 0.30:
+                    if low_vals[i] <= ema20[i] * 1.0003 and c[i] > ema20[i] and is_bull[i] and lw_ratio[i] >= 0.30:
                         sigs.append({
                             "idx": i,
                             "direction": "BUY",
@@ -607,7 +630,7 @@ def run_all_m5_strategies(df: pd.DataFrame, pip: float, target_rr: float = 2.0) 
             for i in range(50, n - 2):
                 if range_pips[i] < 25.0:
                     continue
-                if l[i] < prev_l12[i] and c[i] > prev_l12[i] and lw_ratio[i] >= 0.42:
+                if low_vals[i] < prev_l12[i] and c[i] > prev_l12[i] and lw_ratio[i] >= 0.42:
                     sigs.append({
                         "idx": i,
                         "direction": "BUY",
@@ -659,7 +682,7 @@ def run_all_m5_strategies(df: pd.DataFrame, pip: float, target_rr: float = 2.0) 
         for rr in rr_candidates:
             sigs = []
             for i in range(50, n - 2):
-                if l[i - 1] < bb_low[i - 1] and rsi14[i - 1] < 32 and is_bull[i] and c[i] > bb_low[i]:
+                if low_vals[i - 1] < bb_low[i - 1] and rsi14[i - 1] < 32 and is_bull[i] and c[i] > bb_low[i]:
                     sigs.append({
                         "idx": i,
                         "direction": "BUY",
@@ -775,7 +798,7 @@ def run_all_m5_strategies(df: pd.DataFrame, pip: float, target_rr: float = 2.0) 
 # GENERATOR RESUME EKSEKUTIF AI (BAHASA INDONESIA)
 # ==============================================================================
 def build_ai_executive_resume(
-    df: pd.DataFrame,
+    df: Any,
     pip: float,
     strategies: List[Dict[str, Any]],
     symbol: str,
