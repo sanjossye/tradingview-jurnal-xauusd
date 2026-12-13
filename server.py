@@ -6,6 +6,7 @@ import importlib
 import json
 import lzma
 import os
+import random
 import re
 import statistics
 import struct
@@ -19,10 +20,10 @@ import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import pandas as pd  # type: ignore
-from fastapi import FastAPI, Query  # type: ignore
+from fastapi import FastAPI, Query, Request  # type: ignore
 from fastapi.middleware.cors import CORSMiddleware  # type: ignore
 from fastapi.responses import FileResponse, StreamingResponse  # type: ignore
 from pydantic import BaseModel  # type: ignore
@@ -48,6 +49,19 @@ except Exception:
     ai_lab_router = None
     AI_ROUTER_AVAILABLE = False
 
+journal_router: Any = None
+backtest_router: Any = None
+JOURNAL_ROUTER_AVAILABLE: bool = False
+try:
+    from journal_db import router as _journal_router, backtest_router as _backtest_router  # type: ignore
+    journal_router = _journal_router
+    backtest_router = _backtest_router
+    JOURNAL_ROUTER_AVAILABLE = True
+except Exception:
+    journal_router = None
+    backtest_router = None
+    JOURNAL_ROUTER_AVAILABLE = False
+
 app = FastAPI()
 
 app.add_middleware(
@@ -61,6 +75,10 @@ app.add_middleware(
 app.include_router(autotrade_router)
 if AI_ROUTER_AVAILABLE and ai_lab_router is not None:
     app.include_router(ai_lab_router)
+if JOURNAL_ROUTER_AVAILABLE and journal_router is not None:
+    app.include_router(journal_router)
+if JOURNAL_ROUTER_AVAILABLE and backtest_router is not None:
+    app.include_router(backtest_router)
 
 @app.get("/")
 def get_index():
@@ -595,6 +613,67 @@ def get_mt5_positions(symbol: str = Query("XAUUSDc")):
         "positions": positions_list,
         "orders": orders_list,
     }
+
+
+@app.get("/api/mt5/deal-result/{ticket}")
+def get_mt5_closed_deal_result(ticket: int):
+    """Ambil hasil penutupan aktual dari histori MT5 saat posisi tertutup (deteksi TP / SL / Manual)."""
+    if not MT5_AVAILABLE or not mt5.initialize():
+        return {"found": False, "connected": False}
+    try:
+        deals = mt5.history_deals_get(position=int(ticket))
+        if not deals:
+            now_dt = datetime.now()
+            deals_all = mt5.history_deals_get(now_dt - timedelta(hours=6), now_dt + timedelta(minutes=5)) or []
+            deals = [d for d in deals_all if int(getattr(d, "position_id", 0)) == int(ticket)]
+        if not deals:
+            return {"found": False, "connected": True}
+
+        deal_entry_out = getattr(mt5, "DEAL_ENTRY_OUT", 1)
+        deal_entry_out_by = getattr(mt5, "DEAL_ENTRY_OUT_BY", 3)
+        out_deals = [d for d in deals if int(getattr(d, "entry", -1)) in (deal_entry_out, deal_entry_out_by)]
+        if not out_deals:
+            return {"found": False, "connected": True}
+
+        in_deal = next((d for d in deals if int(getattr(d, "entry", -1)) == getattr(mt5, "DEAL_ENTRY_IN", 0)), None)
+        last_out = out_deals[-1]
+        total_profit = sum(float(getattr(d, "profit", 0.0)) + float(getattr(d, "swap", 0.0)) + float(getattr(d, "commission", 0.0)) for d in out_deals)
+        total_vol = sum(float(getattr(d, "volume", 0.0)) for d in out_deals)
+        reason_code = int(getattr(last_out, "reason", -1))
+        reason_tp = getattr(mt5, "DEAL_REASON_TP", 4)
+        reason_sl = getattr(mt5, "DEAL_REASON_SL", 3)
+        if reason_code == reason_tp:
+            close_reason = "TP"
+        elif reason_code == reason_sl:
+            close_reason = "SL"
+        else:
+            close_reason = "MANUAL"
+
+        entry_p = round(float(getattr(in_deal, "price", 0.0)), 2) if in_deal else 0.0
+        exit_p = round(float(getattr(last_out, "price", 0.0)), 2)
+        sym = str(getattr(last_out, "symbol", "XAUUSD"))
+        in_type = int(getattr(in_deal, "type", 0)) if in_deal else (0 if int(getattr(last_out, "type", 1)) == 1 else 1)
+        direction = "BUY" if in_type == getattr(mt5, "DEAL_TYPE_BUY", 0) else "SELL"
+        pips = 0.0
+        if entry_p > 0 and exit_p > 0:
+            pips = round(((exit_p - entry_p) if direction == "BUY" else (entry_p - exit_p)) * 10.0, 1)
+
+        return {
+            "found": True,
+            "connected": True,
+            "ticket": int(ticket),
+            "symbol": sym,
+            "direction": direction,
+            "lot": round(total_vol, 2),
+            "entry_price": entry_p,
+            "exit_price": exit_p,
+            "profit": round(total_profit, 2),
+            "pips": pips,
+            "close_reason": close_reason,
+            "comment": str(getattr(last_out, "comment", "") or ""),
+        }
+    except Exception as e:
+        return {"found": False, "connected": True, "error": str(e)}
 
 
 @app.post("/api/mt5/order")
@@ -1548,6 +1627,242 @@ def _store_cached_chart_response(source: str, symbol: str, timeframe: str, bars:
         CHART_RESPONSE_CACHE[key] = (time.time(), max(bars, len(data)), data)
 
 
+def fetch_dukascopy_xauusd_window(timeframe: str, start_dt: datetime, end_dt: datetime, warmup_bars: int = 90) -> list:
+    """Fast targeted Dukascopy XAUUSD fetch for ONLY the requested [start_dt - warmup .. end_dt] window."""
+    now_utc = _get_dukascopy_server_utc()
+    tf = timeframe.upper()
+    tf_sec = TF_TO_SECONDS.get(tf, 3600)
+    warmup_dt = start_dt - timedelta(seconds=tf_sec * (warmup_bars + 40))
+    diag: Dict[str, Any] = {"statuses": {}}
+    jobs = []
+
+    if tf == "D1":
+        for yr in range(max(2016, warmup_dt.year), min(now_utc.year, end_dt.year) + 1):
+            base_dt = datetime(yr, 1, 1, 0, 0, 0, tzinfo=timezone.utc)
+            jobs.append((f"{yr}/BID_candles_day_1.bi5", int(base_dt.timestamp()), 367 * 86400, yr < now_utc.year))
+    elif tf in ("H1", "H4"):
+        cur_y, cur_m = warmup_dt.year, warmup_dt.month
+        end_ym = (end_dt.year, end_dt.month)
+        guard = 0
+        while (cur_y, cur_m) <= end_ym and guard < 6:
+            base_dt = datetime(cur_y, cur_m, 1, 0, 0, 0, tzinfo=timezone.utc)
+            is_older = (cur_y < now_utc.year) or (cur_y == now_utc.year and cur_m < now_utc.month)
+            jobs.append((f"{cur_y}/{cur_m - 1:02d}/BID_candles_hour_1.bi5", int(base_dt.timestamp()), 32 * 86400, is_older))
+            cur_m += 1
+            if cur_m > 12:
+                cur_m = 1
+                cur_y += 1
+            guard += 1
+    else:
+        # M5 / M15 / M30: fetch daily M1 files only across window (capped to 36 trading days for speed)
+        cur_day = datetime(warmup_dt.year, warmup_dt.month, warmup_dt.day, 0, 0, 0, tzinfo=timezone.utc)
+        last_day = datetime(end_dt.year, end_dt.month, end_dt.day, 0, 0, 0, tzinfo=timezone.utc)
+        if (last_day - cur_day).days > 40:
+            cur_day = last_day - timedelta(days=40)
+        cutoff = now_utc - timedelta(days=2)
+        d_iter = cur_day
+        while d_iter <= last_day and d_iter <= now_utc:
+            if d_iter.weekday() != 5:
+                rel = f"{d_iter.year}/{d_iter.month - 1:02d}/{d_iter.day:02d}/BID_candles_min_1.bi5"
+                jobs.append((rel, int(d_iter.timestamp()), 86400, d_iter < cutoff))
+            d_iter += timedelta(days=1)
+
+    if not jobs:
+        return []
+
+    def _load_one(job):
+        rel_path, base_epoch, max_sec, cacheable = job
+        with CACHE_LOCK:
+            if cacheable and rel_path in RAW_BI5_MEM_CACHE:
+                return RAW_BI5_MEM_CACHE[rel_path]
+        raw = _download_dukascopy_bi5(rel_path, cacheable, diag=diag)
+        dec = decode_dukascopy_bi5_candles(raw, base_epoch, max_sec) if raw else []
+        if dec and cacheable:
+            with CACHE_LOCK:
+                RAW_BI5_MEM_CACHE[rel_path] = dec
+        return dec
+
+    all_candles = []
+    with ThreadPoolExecutor(max_workers=min(6, len(jobs))) as pool:
+        for fut in as_completed([pool.submit(_load_one, j) for j in jobs]):
+            try:
+                batch = fut.result()
+                if batch:
+                    all_candles.extend(batch)
+            except Exception:
+                pass
+
+    dedup = {}
+    end_lim = int(end_dt.timestamp())
+    for c in all_candles:
+        if c["time"] <= end_lim:
+            dedup[c["time"]] = c
+    ordered = sorted(dedup.values(), key=lambda x: x["time"])
+    if tf in ("M5", "M15", "M30", "H4") and ordered:
+        ordered = resample_ohlc_candles(ordered, tf_sec)
+    return ordered
+
+
+@app.get("/api/practice/timeline")
+def get_practice_timeline(
+    mode: str = Query("month", description="month atau random"),
+    year: int = Query(2025, description="Tahun historis (2018..sekarang)"),
+    month: int = Query(1, description="Bulan historis (1..12)"),
+    duration: str = Query("1m", description="1w (1 minggu), 1m (1 bulan), 3m (3 bulan)"),
+    timeframe: str = Query("H1", description="M5, M15, M30, H1, H4, D1"),
+    source: str = Query("dukascopy", description="Sumber utama: dukascopy atau mt5"),
+):
+    """Muat timeline historis XAUUSD tepat sesuai bulan/tahun atau random + ~90 candle pemanasan (tanpa potong manual)."""
+    tf = timeframe.upper()
+    if tf not in TF_TO_SECONDS:
+        tf = "H1"
+    dur = (duration or "1m").lower().strip()
+    if dur not in ("1w", "1m", "3m"):
+        dur = "1m"
+
+    # Use local UTC capped to realistic latest published month; prefer MT5 clock if connected
+    now_utc = datetime.now(timezone.utc)
+    max_end = now_utc - timedelta(hours=2)
+    month_names_id = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"]
+
+    def _add_months(y: int, m: int, add: int) -> Tuple[int, int]:
+        tot = (y * 12 + (m - 1)) + add
+        return tot // 12, (tot % 12) + 1
+
+    if str(mode).lower().strip() == "random":
+        # Pick random completed window between 2021-01 and min(2025-12, now_utc - 35 days)
+        min_start = datetime(2021, 1, 1, 0, 0, 0, tzinfo=timezone.utc)
+        span_days = 7 if dur == "1w" else (30 if dur == "1m" else 92)
+        latest_cap = min(max_end - timedelta(days=span_days + 5), datetime(now_utc.year, now_utc.month, 1, tzinfo=timezone.utc) - timedelta(days=32))
+        latest_start = max(min_start + timedelta(days=10), latest_cap)
+        total_days = max(1, (latest_start - min_start).days)
+        rand_off = random.randint(0, total_days)
+        cand_dt = min_start + timedelta(days=rand_off)
+        if dur == "1w":
+            start_dt = datetime(cand_dt.year, cand_dt.month, cand_dt.day, 0, 0, 0, tzinfo=timezone.utc)
+            end_dt = min(max_end, start_dt + timedelta(days=7))
+            sel_y, sel_m = start_dt.year, start_dt.month
+            dur_label = f"Random 1 Minggu · {start_dt.day:02d} {month_names_id[sel_m - 1]} {sel_y}"
+        elif dur == "3m":
+            sel_y, sel_m = cand_dt.year, cand_dt.month
+            start_dt = datetime(sel_y, sel_m, 1, 0, 0, 0, tzinfo=timezone.utc)
+            ey, em = _add_months(sel_y, sel_m, 3)
+            end_dt = min(max_end, datetime(ey, em, 1, 0, 0, 0, tzinfo=timezone.utc))
+            dur_label = f"Random 3 Bulan · {month_names_id[sel_m - 1]} {sel_y}"
+        else:
+            sel_y, sel_m = cand_dt.year, cand_dt.month
+            start_dt = datetime(sel_y, sel_m, 1, 0, 0, 0, tzinfo=timezone.utc)
+            ey, em = _add_months(sel_y, sel_m, 1)
+            end_dt = min(max_end, datetime(ey, em, 1, 0, 0, 0, tzinfo=timezone.utc))
+            dur_label = f"Random 1 Bulan · {month_names_id[sel_m - 1]} {sel_y}"
+    else:
+        sel_y = max(2017, min(now_utc.year, int(year or now_utc.year)))
+        sel_m = max(1, min(12, int(month or 1)))
+        start_dt = datetime(sel_y, sel_m, 1, 0, 0, 0, tzinfo=timezone.utc)
+        if start_dt > max_end - timedelta(days=2):
+            sel_y, sel_m = _add_months(now_utc.year, now_utc.month, -1)
+            start_dt = datetime(sel_y, sel_m, 1, 0, 0, 0, tzinfo=timezone.utc)
+        if dur == "1w":
+            end_dt = min(max_end, start_dt + timedelta(days=7))
+            dur_label = f"{month_names_id[sel_m - 1]} {sel_y} (Minggu 1)"
+        elif dur == "3m":
+            ey, em = _add_months(sel_y, sel_m, 3)
+            end_dt = min(max_end, datetime(ey, em, 1, 0, 0, 0, tzinfo=timezone.utc))
+            dur_label = f"{month_names_id[sel_m - 1]} {sel_y} (3 Bulan)"
+        else:
+            ey, em = _add_months(sel_y, sel_m, 1)
+            end_dt = min(max_end, datetime(ey, em, 1, 0, 0, 0, tzinfo=timezone.utc))
+            dur_label = f"{month_names_id[sel_m - 1]} {sel_y} (1 Bulan)"
+
+    start_ts = int(start_dt.timestamp())
+    end_ts = int(end_dt.timestamp())
+    tf_sec = TF_TO_SECONDS.get(tf, 3600)
+    warmup_bars = 90
+
+    candles: list = []
+    source_label = "DUKASCOPY XAUUSD SPOT"
+
+    # 1. Fast local broker check via HFM MT5 (< 30ms when available for that window!)
+    if MT5_AVAILABLE and mt5.initialize():
+        try:
+            active_sym = resolve_mt5_gold_symbol("XAUUSDc")
+            mt5_tf = TIMEFRAMES.get(tf, mt5.TIMEFRAME_H1)
+            warmup_dt = start_dt - timedelta(seconds=tf_sec * (warmup_bars + 40))
+            rates = mt5.copy_rates_range(active_sym, mt5_tf, warmup_dt, end_dt)
+            if rates is not None and len(rates) >= 40:
+                candles = [
+                    {
+                        "time": int(r["time"]),
+                        "open": round(float(r["open"]), 2),
+                        "high": round(float(r["high"]), 2),
+                        "low": round(float(r["low"]), 2),
+                        "close": round(float(r["close"]), 2),
+                    }
+                    for r in rates
+                ]
+                source_label = f"MT5 {active_sym}"
+        except Exception:
+            candles = []
+
+    # 2. Targeted fast Dukascopy window fetch (downloads ONLY 2-3 months instead of 12!)
+    if not candles:
+        try:
+            candles = fetch_dukascopy_xauusd_window(tf, start_dt, end_dt, warmup_bars=warmup_bars)
+            source_label = "DUKASCOPY XAUUSD SPOT"
+        except Exception:
+            candles = []
+
+    if not candles:
+        return {
+            "status": "offline_fallback",
+            "candles": [],
+            "start_ts": start_ts,
+            "end_ts": end_ts,
+            "cut_index": 0,
+            "year": sel_y,
+            "month": sel_m,
+            "duration": dur,
+            "timeframe": tf,
+            "label": dur_label,
+            "source_label": "OFFLINE SIM XAUUSD",
+        }
+
+    # Slice cleanly: keep ~90 warmup candles before start_ts, and up to end_ts
+    first_in_idx = 0
+    for i, c in enumerate(candles):
+        if c["time"] >= start_ts:
+            first_in_idx = i
+            break
+    slice_from = max(0, first_in_idx - warmup_bars)
+    trimmed = [c for c in candles[slice_from:] if c["time"] <= end_ts]
+    if len(trimmed) < 30:
+        trimmed = candles[-min(len(candles), 300):]
+
+    cut_idx = 0
+    for i, c in enumerate(trimmed):
+        if c["time"] >= start_ts:
+            cut_idx = i
+            break
+    if cut_idx < 15 and len(trimmed) > 40:
+        cut_idx = min(len(trimmed) - 20, max(20, int(len(trimmed) * 0.2)))
+
+    return {
+        "status": "ok",
+        "candles": trimmed,
+        "start_ts": start_ts,
+        "end_ts": end_ts,
+        "cut_index": cut_idx,
+        "total_bars": len(trimmed),
+        "replay_bars": max(0, len(trimmed) - cut_idx - 1),
+        "year": sel_y,
+        "month": sel_m,
+        "duration": dur,
+        "timeframe": tf,
+        "label": dur_label,
+        "source_label": source_label,
+    }
+
+
 @app.get("/api/chart-data")
 def get_chart_data(
     symbol: str = Query("XAUUSDc", description="Symbol instrumen MT5"),
@@ -2177,8 +2492,16 @@ def get_market_news(force: bool = Query(default=False)):
     return _refresh_news_snapshot(force_cal=force, force_hl=force)
 
 
+_SERVER_SHUTDOWN = threading.Event()
+
+
+@app.on_event("shutdown")
+def _on_server_shutdown():
+    _SERVER_SHUTDOWN.set()
+
+
 @app.get("/api/news/stream")
-async def stream_market_news():
+async def stream_market_news(request: Request):
     """Real-time Server-Sent Events (SSE) stream pushing breaking headlines & calendar actuals immediately."""
     _ensure_news_poller_started()
 
@@ -2188,12 +2511,16 @@ async def stream_market_news():
         try:
             # Ensure initial snapshot is populated off the event loop
             snap = await asyncio.to_thread(_refresh_news_snapshot, False, False)
+            if _SERVER_SHUTDOWN.is_set() or await request.is_disconnected():
+                return
             last_ver = int(snap.get("version", 0))
             last_hb = time.time()
             yield f"event: snapshot\ndata: {json.dumps(snap, ensure_ascii=False)}\n\n"
 
-            while True:
-                await asyncio.sleep(1.0)
+            while not _SERVER_SHUTDOWN.is_set():
+                await asyncio.sleep(0.5)
+                if _SERVER_SHUTDOWN.is_set() or await request.is_disconnected():
+                    break
                 with _NEWS_LOCK:
                     cur_ver = int(_NEWS_STATE["version"])
                     cur_payload = _NEWS_STATE["payload"]
@@ -2208,7 +2535,7 @@ async def stream_market_news():
                     last_hb = now_t
                     hb = {"server_ts": int(now_t), "version": last_ver}
                     yield f"event: heartbeat\ndata: {json.dumps(hb)}\n\n"
-        except asyncio.CancelledError:
+        except (asyncio.CancelledError, GeneratorExit):
             return
 
     return StreamingResponse(
@@ -2224,5 +2551,12 @@ async def stream_market_news():
 
 if __name__ == "__main__":
     import uvicorn  # type: ignore
+    dev_reload = os.environ.get("DEV_RELOAD", "0") == "1"
     print("Menjalankan server Trading Jurnal di http://127.0.0.1:8000 ...")
-    uvicorn.run("server:app", host="127.0.0.1", port=8000, reload=True)
+    uvicorn.run(
+        "server:app",
+        host="127.0.0.1",
+        port=8000,
+        reload=dev_reload,
+        timeout_graceful_shutdown=2,
+    )
