@@ -1,8 +1,12 @@
 # pyright: reportMissingImports=false, reportMissingModuleSource=false, reportOptionalMemberAccess=false, reportGeneralTypeIssues=false
+import asyncio
+import hashlib
+import html as html_lib
 import importlib
 import json
 import lzma
 import os
+import re
 import statistics
 import struct
 import threading
@@ -11,6 +15,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
@@ -19,7 +24,7 @@ from typing import Any, Dict, List, Optional
 import pandas as pd  # type: ignore
 from fastapi import FastAPI, Query  # type: ignore
 from fastapi.middleware.cors import CORSMiddleware  # type: ignore
-from fastapi.responses import FileResponse  # type: ignore
+from fastapi.responses import FileResponse, StreamingResponse  # type: ignore
 from pydantic import BaseModel  # type: ignore
 
 from autotrade import router as autotrade_router  # type: ignore
@@ -62,6 +67,13 @@ def get_index():
     html_path = os.path.join(os.path.dirname(__file__), "index.html")
     return FileResponse(html_path)
 
+
+@app.get("/favicon.png")
+@app.get("/favicon.ico")
+def get_favicon():
+    icon_path = os.path.join(os.path.dirname(__file__), "favicon.png")
+    return FileResponse(icon_path, media_type="image/png")
+
 TIMEFRAMES = {
     "M1": getattr(mt5, "TIMEFRAME_M1", 1),
     "M5": getattr(mt5, "TIMEFRAME_M5", 5),
@@ -77,12 +89,21 @@ TIMEFRAMES = {
 # ==============================================================================
 class ScheduledOrderRequest(BaseModel):
     symbol: str = "XAUUSDc"
-    target_time: str
+    target_time: str                     # Jam Entry (HH:MM atau HH:MM:SS), cth: 08:29
+    news_time: Optional[str] = None      # Jam News / Penentu BE (HH:MM atau HH:MM:SS), cth: 08:30
     action: str
-    lot: float
-    sl_pips: float
-    tp_pips: float
-    note: str = "Time Sniper"
+    lot: float = 0.01
+    total_layers: int = 1
+    tp_layers: int = 1
+    sl_pips: float = 0.0
+    tp_pips: float = 60.0
+    max_tp_pips: float = 900.0           # Max Target TP (pips) untuk Layer Tahan/Runner (0 = tanpa batas)
+    be_trigger_pips: float = 15.0
+    be_offset_pips: float = 2.0
+    be_scope: str = "ALL"                # "ALL" | "RUNNERS_ONLY"
+    news_capital: float = 100.0
+    leverage: int = 1000                 # Leverage akun (default 1:1000)
+    note: str = "News Sniper"
 
 class InstantOrderRequest(BaseModel):
     symbol: str = "XAUUSDc"
@@ -190,14 +211,270 @@ def execute_mt5_market_order(order_item: dict):
     order_item["message"] = f"Retcode {err_code}: {err_comment}"
     return order_item
 
+def _parse_hhmm_to_seconds(t_str: Optional[str]) -> Optional[int]:
+    if not t_str:
+        return None
+    parts = str(t_str).strip().split(":")
+    try:
+        h = int(parts[0])
+        m = int(parts[1]) if len(parts) > 1 else 0
+        s = int(parts[2]) if len(parts) > 2 else 0
+        if 0 <= h <= 23 and 0 <= m <= 59 and 0 <= s <= 59:
+            return h * 3600 + m * 60 + s
+    except Exception:
+        return None
+    return None
+
+
+def _normalize_hms_str(t_str: Optional[str], fallback: str = "08:29:55") -> str:
+    sec = _parse_hhmm_to_seconds(t_str)
+    if sec is None:
+        sec = _parse_hhmm_to_seconds(fallback) or 0
+    sec = sec % 86400
+    return f"{sec // 3600:02d}:{(sec % 3600) // 60:02d}:{sec % 60:02d}"
+
+
+def _now_seconds_of_day() -> int:
+    now = datetime.now()
+    return now.hour * 3600 + now.minute * 60 + now.second
+
+
+def _time_reached(target_str: Optional[str], grace_sec: int = 90) -> bool:
+    t_sec = _parse_hhmm_to_seconds(target_str)
+    if t_sec is None:
+        return False
+    cur = _now_seconds_of_day()
+    diff = (cur - t_sec) % 86400
+    return 0 <= diff <= grace_sec
+
+
+def _time_at_or_after(target_str: Optional[str]) -> bool:
+    t_sec = _parse_hhmm_to_seconds(target_str)
+    if t_sec is None:
+        return True
+    cur = _now_seconds_of_day()
+    diff = cur - t_sec
+    # Handle same-day >= target_time (or midnight rollover within 2h)
+    return diff >= 0 or diff < -79200
+
+
+def _mt5_modify_position_sltp(ticket: int, symbol: str, sl: float, tp: float) -> bool:
+    if not MT5_AVAILABLE or not mt5.initialize():
+        return False
+    req = {
+        "action": mt5.TRADE_ACTION_SLTP,
+        "position": int(ticket),
+        "symbol": symbol,
+        "sl": float(sl),
+        "tp": float(tp),
+    }
+    res = mt5.order_send(req)
+    if res is None:
+        return False
+    return res.retcode in (mt5.TRADE_RETCODE_DONE, getattr(mt5, "TRADE_RETCODE_NO_CHANGES", 10025))
+
+
+def execute_mt5_news_multilayer(order_item: dict):
+    """Mengeksekusi News Multi-Layer Order (Layer TP + Layer Runner tanpa TP) ke MT5."""
+    if not MT5_AVAILABLE or not mt5.initialize():
+        order_item["status"] = "FAILED"
+        order_item["message"] = "MT5 tidak terhubung."
+        return order_item
+
+    symbol = resolve_mt5_gold_symbol(order_item.get("symbol", "XAUUSDc")) if "resolve_mt5_gold_symbol" in globals() else order_item.get("symbol", "XAUUSDc")
+    order_item["resolved_symbol"] = symbol
+    if not mt5.symbol_select(symbol, True):
+        order_item["status"] = "FAILED"
+        order_item["message"] = f"Simbol {symbol} tidak ditemukan."
+        return order_item
+
+    sym_info = mt5.symbol_info(symbol)
+    if sym_info is None:
+        order_item["status"] = "FAILED"
+        order_item["message"] = "Gagal membaca info simbol MT5."
+        return order_item
+
+    pip_size = 0.10 if sym_info.digits in (2, 3) else (sym_info.point * 10)
+    action_type = str(order_item.get("action", "BUY")).upper()
+    lot = max(0.01, float(order_item.get("lot", 0.01)))
+    total_layers = max(1, min(20, int(order_item.get("total_layers", 1) or 1)))
+    tp_layers = max(0, min(total_layers, int(order_item.get("tp_layers", total_layers) if order_item.get("tp_layers") is not None else total_layers)))
+    sl_pips = max(0.0, float(order_item.get("sl_pips", 0.0) or 0.0))
+    tp_pips = max(0.0, float(order_item.get("tp_pips", 0.0) or 0.0))
+    max_tp_pips = max(0.0, float(order_item.get("max_tp_pips", 900.0) if order_item.get("max_tp_pips") is not None else 900.0))
+    be_trigger_pips = max(0.0, float(order_item.get("be_trigger_pips", 0.0) or 0.0))
+    order_type = mt5.ORDER_TYPE_BUY if action_type == "BUY" else mt5.ORDER_TYPE_SELL
+
+    opened_layers: List[Dict[str, Any]] = []
+    last_err = ""
+
+    for idx in range(1, total_layers + 1):
+        tick = mt5.symbol_info_tick(symbol)
+        if tick is None:
+            last_err = "Gagal membaca tick harga."
+            break
+        is_tp_layer = idx <= tp_layers and tp_pips > 0
+        role = "TP" if is_tp_layer else "RUNNER"
+        layer_tp_pips = tp_pips if is_tp_layer else max_tp_pips
+        price = tick.ask if action_type == "BUY" else tick.bid
+        if action_type == "BUY":
+            sl = round(price - (sl_pips * pip_size), sym_info.digits) if sl_pips > 0 else 0.0
+            tp = round(price + (layer_tp_pips * pip_size), sym_info.digits) if layer_tp_pips > 0 else 0.0
+        else:
+            sl = round(price + (sl_pips * pip_size), sym_info.digits) if sl_pips > 0 else 0.0
+            tp = round(price - (layer_tp_pips * pip_size), sym_info.digits) if layer_tp_pips > 0 else 0.0
+
+        tag = f"NEWS_{role}_{idx}"
+        note_clean = str(order_item.get("note", "NEWS"))[:14]
+        comment_str = f"{tag}:{note_clean}"[:28]
+
+        sent_ok = False
+        for filling_mode in (mt5.ORDER_FILLING_FOK, mt5.ORDER_FILLING_IOC, mt5.ORDER_FILLING_RETURN):
+            req = {
+                "action": mt5.TRADE_ACTION_DEAL,
+                "symbol": symbol,
+                "volume": lot,
+                "type": order_type,
+                "price": price,
+                "sl": sl,
+                "tp": tp,
+                "deviation": 35,
+                "magic": 241403,
+                "comment": comment_str,
+                "type_time": mt5.ORDER_TIME_GTC,
+                "type_filling": filling_mode,
+            }
+            res = mt5.order_send(req)
+            if res is not None and res.retcode == mt5.TRADE_RETCODE_DONE:
+                fill_price = float(res.price) if res.price and res.price > 0 else float(price)
+                opened_layers.append({
+                    "idx": idx,
+                    "role": role,
+                    "ticket": int(res.order),
+                    "entry_price": round(fill_price, sym_info.digits),
+                    "sl_price": sl,
+                    "tp_price": tp,
+                    "be_applied": False,
+                })
+                sent_ok = True
+                break
+            elif res is not None:
+                last_err = f"Retcode {res.retcode}: {res.comment}"
+        if not sent_ok and not last_err:
+            last_err = "Order gagal terkirim."
+
+    order_item["opened_layers"] = opened_layers
+    order_item["opened_count"] = len(opened_layers)
+    order_item["executed_at"] = datetime.now().strftime("%H:%M:%S")
+    if len(opened_layers) == 0:
+        order_item["status"] = "FAILED"
+        order_item["message"] = last_err or "Semua layer gagal dieksekusi."
+        return order_item
+
+    avg_entry = sum(l["entry_price"] for l in opened_layers) / len(opened_layers)
+    order_item["exec_price"] = round(avg_entry, sym_info.digits)
+    tp_opened = sum(1 for l in opened_layers if l["role"] == "TP")
+    run_opened = len(opened_layers) - tp_opened
+
+    if be_trigger_pips > 0:
+        order_item["status"] = "ARMED_BE"
+        order_item["message"] = f"{len(opened_layers)}/{total_layers} layer aktif ({tp_opened} TP · {run_opened} Tahan) · Menunggu >= {order_item.get('news_time') or order_item['target_time']}"
+    else:
+        order_item["status"] = "EXECUTED"
+        order_item["message"] = f"{len(opened_layers)}/{total_layers} layer tereksekusi @ {avg_entry:.2f}"
+    return order_item
+
+
+def evaluate_news_multilayer_be(order_item: dict, force_now: bool = False):
+    """Setelah >= news_time, pantau arah positif; jika >= be_trigger_pips, pasang BE otomatis."""
+    if not MT5_AVAILABLE or not mt5.initialize():
+        return
+    layers = order_item.get("opened_layers") or []
+    if not layers:
+        return
+    if not force_now and not _time_at_or_after(order_item.get("news_time") or order_item.get("target_time")):
+        return
+
+    symbol = order_item.get("resolved_symbol") or order_item.get("symbol", "XAUUSDc")
+    sym_info = mt5.symbol_info(symbol)
+    tick = mt5.symbol_info_tick(symbol)
+    if sym_info is None or tick is None:
+        return
+
+    pip_size = 0.10 if sym_info.digits in (2, 3) else (sym_info.point * 10)
+    action_type = str(order_item.get("action", "BUY")).upper()
+    cur_price = float(tick.bid if action_type == "BUY" else tick.ask)
+    avg_entry = float(order_item.get("exec_price") or layers[0]["entry_price"])
+    fav_pips = ((cur_price - avg_entry) / pip_size) if action_type == "BUY" else ((avg_entry - cur_price) / pip_size)
+    order_item["live_pips"] = round(fav_pips, 1)
+
+    # Check which tickets are still open on MT5
+    open_pos_map: Dict[int, Any] = {}
+    all_open = mt5.positions_get(symbol=symbol)
+    if all_open:
+        for p in all_open:
+            open_pos_map[int(p.ticket)] = p
+
+    still_open_layers = [l for l in layers if int(l["ticket"]) in open_pos_map]
+    if len(still_open_layers) == 0:
+        order_item["status"] = "COMPLETED"
+        order_item["message"] = "Semua posisi news sudah tertutup."
+        return
+
+    be_trigger = max(0.0, float(order_item.get("be_trigger_pips", 15.0) or 0.0))
+    if not force_now and fav_pips < be_trigger:
+        # Lawan arah atau belum capai trigger BE -> biarkan (sesuai aturan modal khusus news)
+        return
+
+    be_offset = float(order_item.get("be_offset_pips", 2.0) or 0.0)
+    be_scope = str(order_item.get("be_scope", "ALL")).upper()
+    applied_cnt = 0
+    target_cnt = 0
+
+    for l in still_open_layers:
+        if be_scope == "RUNNERS_ONLY" and l.get("role") != "RUNNER":
+            continue
+        target_cnt += 1
+        if l.get("be_applied"):
+            applied_cnt += 1
+            continue
+        pos = open_pos_map[int(l["ticket"])]
+        entry_p = float(pos.price_open or l["entry_price"])
+        be_sl = round(entry_p + (be_offset * pip_size), sym_info.digits) if action_type == "BUY" else round(entry_p - (be_offset * pip_size), sym_info.digits)
+        # Ensure BE SL respects current price side (valid stop distance)
+        if action_type == "BUY" and be_sl >= cur_price:
+            be_sl = round(cur_price - (1.0 * pip_size), sym_info.digits)
+        if action_type == "SELL" and be_sl <= cur_price:
+            be_sl = round(cur_price + (1.0 * pip_size), sym_info.digits)
+        keep_tp = float(pos.tp) if pos.tp else float(l.get("tp_price", 0.0))
+        if _mt5_modify_position_sltp(int(l["ticket"]), symbol, be_sl, keep_tp):
+            l["be_applied"] = True
+            l["sl_price"] = be_sl
+            applied_cnt += 1
+
+    if target_cnt > 0 and applied_cnt >= target_cnt:
+        order_item["status"] = "BE_ACTIVE"
+        order_item["be_triggered_at"] = datetime.now().strftime("%H:%M:%S")
+        order_item["be_trigger_price"] = round(cur_price, sym_info.digits)
+        order_item["message"] = f"BE Aktif pada {applied_cnt}/{len(still_open_layers)} layer (+{be_offset:.0f}p) @ {cur_price:.2f}"
+
+
 def scheduler_worker():
     while True:
-        now_str = datetime.now().strftime("%H:%M")
-        for order_item in SCHEDULED_ORDERS:
-            if order_item["status"] == "WAITING" and order_item["target_time"] == now_str:
-                order_item["status"] = "PROCESSING"
-                execute_mt5_market_order(order_item)
-        time.sleep(1)
+        try:
+            for order_item in list(SCHEDULED_ORDERS):
+                st = order_item.get("status")
+                if st == "WAITING" and _time_reached(order_item.get("target_time")):
+                    order_item["status"] = "PROCESSING"
+                    if int(order_item.get("total_layers", 1) or 1) > 1 or float(order_item.get("be_trigger_pips", 0) or 0) > 0:
+                        execute_mt5_news_multilayer(order_item)
+                    else:
+                        execute_mt5_market_order(order_item)
+                elif st == "ARMED_BE":
+                    evaluate_news_multilayer_be(order_item, force_now=False)
+        except Exception:
+            pass
+        time.sleep(0.2)
 
 threading.Thread(target=scheduler_worker, daemon=True).start()
 
@@ -540,21 +817,50 @@ def get_scheduled_orders():
 
 @app.post("/api/scheduled-orders")
 def create_scheduled_order(req: ScheduledOrderRequest):
+    total_l = max(1, min(20, int(req.total_layers or 1)))
+    tp_l = max(0, min(total_l, int(req.tp_layers if req.tp_layers is not None else total_l)))
+    runner_l = total_l - tp_l
+    target_t = _normalize_hms_str(req.target_time, "08:29:55")
+    news_t = _normalize_hms_str((req.news_time or "").strip() or target_t, target_t)
+    be_scope = "RUNNERS_ONLY" if str(req.be_scope or "ALL").upper() == "RUNNERS_ONLY" else "ALL"
     new_order = {
         "id": str(uuid.uuid4())[:8],
         "symbol": req.symbol,
-        "target_time": req.target_time,
+        "target_time": target_t,
+        "news_time": news_t,
         "action": req.action.upper(),
-        "lot": req.lot,
-        "sl_pips": req.sl_pips,
-        "tp_pips": req.tp_pips,
+        "lot": max(0.01, float(req.lot)),
+        "total_layers": total_l,
+        "tp_layers": tp_l,
+        "runner_layers": runner_l,
+        "sl_pips": max(0.0, float(req.sl_pips or 0.0)),
+        "tp_pips": max(0.0, float(req.tp_pips or 0.0)),
+        "max_tp_pips": max(0.0, float(req.max_tp_pips if req.max_tp_pips is not None else 900.0)),
+        "be_trigger_pips": max(0.0, float(req.be_trigger_pips or 0.0)),
+        "be_offset_pips": float(req.be_offset_pips or 0.0),
+        "be_scope": be_scope,
+        "news_capital": max(1.0, float(req.news_capital or 100.0)),
+        "leverage": max(10, int(req.leverage or 1000)),
         "note": req.note,
         "status": "WAITING",
         "exec_price": None,
+        "opened_layers": [],
+        "opened_count": 0,
+        "live_pips": 0.0,
+        "be_triggered_at": None,
         "message": ""
     }
     SCHEDULED_ORDERS.insert(0, new_order)
     return {"status": "ok", "order": new_order}
+
+
+@app.post("/api/scheduled-orders/{order_id}/force-be")
+def force_be_scheduled_order(order_id: str):
+    for o in SCHEDULED_ORDERS:
+        if o["id"] == order_id:
+            evaluate_news_multilayer_be(o, force_now=True)
+            return {"status": "ok", "order": o}
+    return {"status": "not_found"}
 
 @app.delete("/api/scheduled-orders/{order_id}")
 def delete_scheduled_order(order_id: str):
@@ -1373,6 +1679,547 @@ def get_chart_data(
             pass
 
     return {"error": f"MT5 tidak terhubung dan gagal mengambil data {symbol}."}
+
+
+# ==============================================================================
+# REAL-TIME ECONOMIC CALENDAR (FOREX FACTORY + ACTUALS) & LIVE GOLD SQUAWK ENGINE
+# ==============================================================================
+_NEWS_LOCK = threading.Lock()
+_NEWS_STATE: Dict[str, Any] = {
+    "version": 0,
+    "cal_ts": 0.0,
+    "hl_ts": 0.0,
+    "calendar_source": "Forex Factory",
+    "calendar": [],
+    "headlines": [],
+    "known_hl_ids": set(),
+    "last_new_ids": [],
+    "payload": None,
+}
+_NEWS_POLL_STARTED = False
+_NEWS_HL_INTERVAL = 15.0        # Breaking wire refresh every 15s
+_NEWS_CAL_INTERVAL = 45.0       # Calendar refresh every 45s
+_NEWS_CAL_BURST_INTERVAL = 12.0 # Fast calendar/actual refresh around High USD release
+_WIB_TZ = timezone(timedelta(hours=7))
+_ID_DAYS = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"]
+_ID_MONTHS = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"]
+
+_GOLD_KEYWORDS = (
+    "gold", "xau", "fomc", "fed ", "federal reserve", "powell", "cpi", "ppi", "pce",
+    "non-farm", "nonfarm", "nfp", "payroll", "unemployment", "jobless",
+    "gdp", "retail sales", "ism ", "interest rate", "rate decision", "rate cut",
+    "treasury", "yield", "inflation", "bullion", "dollar", "dxy", "actual"
+)
+_BULL_GOLD_RE = re.compile(
+    r"\b(gold(?: prices?)? (?:rise|rises|rally|rallies|surge|surges|jump|jumps|gain|gains|climb|climbs|hit|hits|rebound|rebounds|advance|advances|edge higher|firm|firms|spike|spikes|soar|soars)|"
+    r"xau(?:usd)? (?:rises|rallies|surges|gains|bullish|breaks higher)|"
+    r"rate cut|cuts? rates?|dovish|safe[- ]haven|geopolitical|tariff|inflation cools|cooler inflation|"
+    r"dollar(?: index)? (?:falls?|drops?|weakens?|slides?|eases?|slips?|dips?|retreats?)|"
+    r"(?:treasury )?yields? (?:fall|falls|drop|drops|slip|slips|ease|eases|edge lower|decline|declines|retreat|retreats)|"
+    r"central bank gold buying)\b",
+    re.IGNORECASE,
+)
+_BEAR_GOLD_RE = re.compile(
+    r"\b(gold(?: prices?)? (?:fall|falls|drop|drops|slide|slides|slip|slips|retreat|retreats|tumble|tumbles|decline|declines|edge lower|dip|dips|sink|sinks|ease|eases)|"
+    r"xau(?:usd)? (?:falls|drops|slips|bearish|breaks lower)|"
+    r"rate hike|hikes? rates?|hawkish|stronger dollar|hotter inflation|"
+    r"dollar(?: index)? (?:rallies|rally|surges?|gains?|strengthens?|rises?|rebounds?|jumps?)|"
+    r"(?:treasury )?yields? (?:rise|rises|surge|surges|jump|jumps|climb|climbs|advance|advances|spike|spikes)|"
+    r"higher for longer)\b",
+    re.IGNORECASE,
+)
+_BREAKING_WIRE_RE = re.compile(
+    r"\b(breaking|actual|fomc|powell|cpi|nfp|payroll|rate decision|federal reserve|gold surges|gold plunges|flash)\b",
+    re.IGNORECASE,
+)
+_ACTUAL_IN_TEXT_RE = re.compile(
+    r"\bactual[:\s]+([+\-]?\d+(?:[.,]\d+)?\s*[%KMBT]?)",
+    re.IGNORECASE,
+)
+
+
+def _format_wib_parts(ts_int: int) -> Dict[str, str]:
+    dt = datetime.fromtimestamp(ts_int, tz=_WIB_TZ)
+    return {
+        "wib_time": dt.strftime("%H:%M"),
+        "wib_date": dt.strftime("%Y-%m-%d"),
+        "wib_label": f"{_ID_DAYS[dt.weekday()]}, {dt.day} {_ID_MONTHS[dt.month - 1]}",
+    }
+
+
+def _http_fetch_bytes(url: str, timeout: int = 6, extra_headers: Optional[Dict[str, str]] = None) -> bytes:
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36",
+        "Accept": "application/json, application/xml, text/xml, */*",
+        "Cache-Control": "no-cache",
+    }
+    if extra_headers:
+        headers.update(extra_headers)
+    req = urllib.request.Request(url, headers=headers)
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return resp.read()
+
+
+def _parse_ff_iso_ts(raw_date: str) -> Optional[int]:
+    if not raw_date:
+        return None
+    s = str(raw_date).strip()
+    try:
+        if s.endswith("Z"):
+            s = s[:-1] + "+00:00"
+        dt = datetime.fromisoformat(s)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return int(dt.timestamp())
+    except Exception:
+        return None
+
+
+def _norm_title_tokens(title: str) -> set:
+    stop = {"us", "u", "s", "the", "of", "in", "on", "for", "and", "to", "m", "y", "q", "mom", "yoy", "qoq"}
+    toks = set(re.findall(r"[a-z0-9]{2,}", (title or "").lower()))
+    return {t for t in toks if t not in stop}
+
+
+def _fetch_fxstreet_actuals_map() -> Dict[str, str]:
+    """Best-effort fetch of live released Actual values from FXStreet public calendar API."""
+    out: Dict[str, str] = {}
+    try:
+        now_utc = datetime.now(tz=timezone.utc)
+        d_from = (now_utc - timedelta(days=2)).strftime("%Y-%m-%dT00:00:00Z")
+        d_to = (now_utc + timedelta(days=2)).strftime("%Y-%m-%dT23:59:59Z")
+        url = (
+            f"https://calendar-api.fxstreet.com/en/api/v1/eventDates/{d_from}/{d_to}"
+            "?volatilities=HIGH&volatilities=MEDIUM&countries=US&countries=EU&countries=UK&countries=JP"
+        )
+        raw = _http_fetch_bytes(
+            url,
+            timeout=5,
+            extra_headers={"Origin": "https://www.fxstreet.com", "Referer": "https://www.fxstreet.com/"},
+        )
+        items = json.loads(raw.decode("utf-8", errors="ignore"))
+        if not isinstance(items, list):
+            return out
+        for it in items:
+            if not isinstance(it, dict):
+                continue
+            act = it.get("actual")
+            if act is None or str(act).strip() == "":
+                continue
+            unit = str(it.get("unit") or "").strip()
+            pot = str(it.get("potency") or "").strip()
+            act_str = f"{act}{pot if pot and pot not in ('ZERO', 'NONE') else ''}{unit}".strip()
+            ts = _parse_ff_iso_ts(str(it.get("dateUtc", "")))
+            ccy = str(it.get("currencyCode", "")).strip().upper()
+            name = str(it.get("name", "")).strip().lower()
+            if ts and ccy and name:
+                out[f"{ts // 600}|{ccy}|{name}"] = act_str
+    except Exception:
+        pass
+    return out
+
+
+def _fetch_forex_factory_calendar() -> Dict[str, Any]:
+    """Fetch weekly economic calendar from Forex Factory public JSON mirror + live Actuals."""
+    urls_this = [
+        "https://nfs.faireconomy.media/ff_calendar_thisweek.json",
+        "https://cdn-nfs.faireconomy.media/ff_calendar_thisweek.json",
+    ]
+    urls_next = [
+        "https://nfs.faireconomy.media/ff_calendar_nextweek.json",
+        "https://cdn-nfs.faireconomy.media/ff_calendar_nextweek.json",
+    ]
+
+    raw_items: List[Dict[str, Any]] = []
+    source_used = "Forex Factory"
+
+    def _try_urls(url_list: List[str]) -> List[Dict[str, Any]]:
+        for u in url_list:
+            try:
+                body = _http_fetch_bytes(u, timeout=6)
+                parsed = json.loads(body.decode("utf-8", errors="ignore"))
+                if isinstance(parsed, list) and len(parsed) > 0:
+                    return parsed
+            except Exception:
+                continue
+        return []
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        f_this = pool.submit(_try_urls, urls_this)
+        f_fxs = pool.submit(_fetch_fxstreet_actuals_map)
+        raw_items.extend(f_this.result())
+        fxs_actuals = f_fxs.result()
+
+    now_wib = datetime.now(tz=_WIB_TZ)
+    if now_wib.weekday() >= 3 or len(raw_items) == 0:
+        raw_items.extend(_try_urls(urls_next))
+
+    seen = set()
+    events: List[Dict[str, Any]] = []
+    for item in raw_items:
+        if not isinstance(item, dict):
+            continue
+        title = html_lib.unescape(str(item.get("title", "")).strip())
+        country = str(item.get("country", "")).strip().upper()
+        impact_raw = str(item.get("impact", "Low")).strip().capitalize()
+        if impact_raw not in ("High", "Medium", "Low", "Holiday"):
+            impact_raw = "Low"
+        ts = _parse_ff_iso_ts(str(item.get("date", "")))
+        if not title or ts is None:
+            continue
+        dedup_key = (ts, country, title.lower())
+        if dedup_key in seen:
+            continue
+        seen.add(dedup_key)
+
+        wib = _format_wib_parts(ts)
+        title_low = title.lower()
+        gold_rel = (country == "USD") or any(k in title_low for k in _GOLD_KEYWORDS)
+        ev_hash = hashlib.md5(title_low.encode("utf-8")).hexdigest()[:8]
+        actual_val = str(item.get("actual", "") or "").strip()
+
+        # Enrich with FXStreet live actual if matched on timestamp bucket + currency + token overlap
+        if not actual_val and fxs_actuals:
+            ev_toks = _norm_title_tokens(title)
+            bucket = ts // 600
+            for k, val in fxs_actuals.items():
+                parts = k.split("|", 2)
+                if len(parts) != 3:
+                    continue
+                k_b, k_ccy, k_name = int(parts[0]), parts[1], parts[2]
+                if k_ccy == country and abs(k_b - bucket) <= 2:
+                    overlap = len(ev_toks & _norm_title_tokens(k_name))
+                    if overlap >= 2 or (len(ev_toks) == 1 and overlap == 1):
+                        actual_val = val
+                        break
+
+        events.append({
+            "id": f"{ts}_{country}_{ev_hash}",
+            "ts": ts,
+            "country": country,
+            "impact": impact_raw,
+            "title": title,
+            "actual": actual_val,
+            "forecast": str(item.get("forecast", "") or "").strip(),
+            "previous": str(item.get("previous", "") or "").strip(),
+            "wib_time": wib["wib_time"],
+            "wib_date": wib["wib_date"],
+            "wib_label": wib["wib_label"],
+            "gold_relevant": gold_rel,
+        })
+
+    events.sort(key=lambda e: (e["ts"], 0 if e["impact"] == "High" else (1 if e["impact"] == "Medium" else 2)))
+    return {
+        "source": source_used if events else "Offline",
+        "events": events,
+    }
+
+
+def _enrich_calendar_actuals_from_headlines(events: List[Dict[str, Any]], headlines: List[Dict[str, Any]]) -> None:
+    """Match breaking squawk headlines containing 'Actual ...' onto recent scheduled events."""
+    if not events or not headlines:
+        return
+    for hl in headlines:
+        m = _ACTUAL_IN_TEXT_RE.search(hl.get("title", ""))
+        if not m:
+            continue
+        act_val = m.group(1).strip()
+        hl_ts = int(hl.get("ts", 0))
+        hl_toks = _norm_title_tokens(hl.get("title", ""))
+        for ev in events:
+            if ev.get("actual"):
+                continue
+            if abs(hl_ts - int(ev["ts"])) > 2700:
+                continue
+            ev_toks = _norm_title_tokens(ev["title"])
+            if len(ev_toks & hl_toks) >= 2:
+                ev["actual"] = act_val
+                break
+
+
+def _strip_html_tags(text: str) -> str:
+    cleaned = re.sub(r"<[^>]+>", " ", text or "")
+    cleaned = html_lib.unescape(cleaned)
+    return re.sub(r"\s+", " ", cleaned).strip()
+
+
+def _detect_gold_bias(title: str) -> str:
+    if _BULL_GOLD_RE.search(title):
+        return "BULL"
+    if _BEAR_GOLD_RE.search(title):
+        return "BEAR"
+    return "NETRAL"
+
+
+def _fetch_single_rss(source_name: str, url: str) -> List[Dict[str, Any]]:
+    out: List[Dict[str, Any]] = []
+    try:
+        raw = _http_fetch_bytes(url, timeout=5)
+        root = ET.fromstring(raw)
+        items = root.findall(".//item")
+        for node in items[:14]:
+            title = _strip_html_tags(node.findtext("title", ""))
+            link = (node.findtext("link", "") or "").strip()
+            pub_raw = (node.findtext("pubDate", "") or "").strip()
+            src_tag = _strip_html_tags(node.findtext("source", "")) or source_name
+            if not title or len(title) < 8:
+                continue
+            # Clean FinancialJuice prefix if present
+            if source_name == "FinancialJuice":
+                title = re.sub(r"^FinancialJuice:\s*", "", title, flags=re.IGNORECASE).strip()
+            # Clean trailing " - Source" from Google News titles
+            if " - " in title and source_name == "Google News":
+                parts = title.rsplit(" - ", 1)
+                if len(parts[0]) > 15:
+                    title = parts[0].strip()
+                    if not src_tag or src_tag == "Google News":
+                        src_tag = parts[1].strip()
+            ts = int(time.time())
+            if pub_raw:
+                try:
+                    dt = parsedate_to_datetime(pub_raw)
+                    if dt.tzinfo is None:
+                        dt = dt.replace(tzinfo=timezone.utc)
+                    ts = int(dt.timestamp())
+                except Exception:
+                    pass
+            wib = _format_wib_parts(ts)
+            norm = re.sub(r"[^a-z0-9]", "", title.lower())[:52]
+            hid = hashlib.md5(norm.encode("utf-8")).hexdigest()[:10]
+            out.append({
+                "id": hid,
+                "title": title,
+                "link": link,
+                "source": src_tag[:26],
+                "ts": ts,
+                "wib_time": wib["wib_time"],
+                "wib_label": wib["wib_label"],
+                "bias": _detect_gold_bias(title),
+                "breaking": (source_name in ("FinancialJuice", "ForexLive")) or bool(_BREAKING_WIRE_RE.search(title)),
+            })
+    except Exception:
+        pass
+    return out
+
+
+def _fetch_gold_headlines() -> List[Dict[str, Any]]:
+    feeds = [
+        ("FinancialJuice", "https://www.financialjuice.com/feed.ashx?xy=rss"),
+        ("ForexLive", "https://www.forexlive.com/feed/news"),
+        ("FXStreet", "https://www.fxstreet.com/rss/news"),
+        ("Investing", "https://www.investing.com/rss/news_11.rss"),
+        ("Investing FX", "https://www.investing.com/rss/news_1.rss"),
+        ("Google News", "https://news.google.com/rss/search?q=XAUUSD+OR+%22gold+price%22+OR+%22Federal+Reserve%22+OR+FOMC+when:1d&hl=en-US&gl=US&ceid=US:en"),
+    ]
+    all_items: List[Dict[str, Any]] = []
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        futs = [pool.submit(_fetch_single_rss, name, u) for name, u in feeds]
+        for fut in as_completed(futs):
+            try:
+                all_items.extend(fut.result())
+            except Exception:
+                pass
+
+    # Strictly sort by freshest timestamp first; deduplicate while favoring Gold/USD/Fed headlines
+    seen = set()
+    gold_first: List[Dict[str, Any]] = []
+    others: List[Dict[str, Any]] = []
+    now_int = int(time.time())
+    all_items.sort(key=lambda x: min(x["ts"], now_int + 60), reverse=True)
+    for item in all_items:
+        norm = re.sub(r"[^a-z0-9]", "", item["title"].lower())[:48]
+        if not norm or norm in seen:
+            continue
+        seen.add(norm)
+        low = item["title"].lower()
+        if any(k in low for k in _GOLD_KEYWORDS) or "usd" in low or "gold" in low:
+            gold_first.append(item)
+        else:
+            others.append(item)
+    merged = (gold_first[:22] + others[:8])
+    merged.sort(key=lambda x: min(x["ts"], now_int + 60), reverse=True)
+    return merged[:26]
+
+
+def _is_high_usd_release_burst(events: List[Dict[str, Any]], now_int: int) -> bool:
+    for ev in events:
+        if ev.get("country") == "USD" and ev.get("impact") == "High":
+            diff = int(ev["ts"]) - now_int
+            if -600 <= diff <= 300:
+                return True
+    return False
+
+
+def _refresh_news_snapshot(force_cal: bool = False, force_hl: bool = False) -> Dict[str, Any]:
+    now_ts = time.time()
+    now_int = int(now_ts)
+
+    with _NEWS_LOCK:
+        cur_cal = list(_NEWS_STATE["calendar"])
+        cur_hl = list(_NEWS_STATE["headlines"])
+        cal_age = now_ts - float(_NEWS_STATE["cal_ts"])
+        hl_age = now_ts - float(_NEWS_STATE["hl_ts"])
+        cur_src = _NEWS_STATE["calendar_source"]
+
+    burst_mode = _is_high_usd_release_burst(cur_cal, now_int)
+    cal_ttl = _NEWS_CAL_BURST_INTERVAL if burst_mode else _NEWS_CAL_INTERVAL
+    need_cal = force_cal or (len(cur_cal) == 0 and cal_age >= 10.0) or (cal_age >= cal_ttl)
+    need_hl = force_hl or (len(cur_hl) == 0 and hl_age >= 8.0) or (hl_age >= _NEWS_HL_INTERVAL)
+
+    new_cal = None
+    new_src = cur_src
+    new_hl = None
+
+    if need_cal and need_hl:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            f_cal = pool.submit(_fetch_forex_factory_calendar)
+            f_hl = pool.submit(_fetch_gold_headlines)
+            cal_res = f_cal.result()
+            new_cal = cal_res.get("events", [])
+            new_src = cal_res.get("source", cur_src)
+            new_hl = f_hl.result()
+    elif need_cal:
+        cal_res = _fetch_forex_factory_calendar()
+        new_cal = cal_res.get("events", [])
+        new_src = cal_res.get("source", cur_src)
+    elif need_hl:
+        new_hl = _fetch_gold_headlines()
+
+    with _NEWS_LOCK:
+        prev_payload = _NEWS_STATE["payload"]
+        prev_actuals = {e["id"]: e["actual"] for e in _NEWS_STATE["calendar"] if e.get("id") and e.get("actual")}
+        events = new_cal if (new_cal is not None and len(new_cal) > 0) else _NEWS_STATE["calendar"]
+        for ev in events:
+            if not ev.get("actual") and ev.get("id") in prev_actuals:
+                ev["actual"] = prev_actuals[ev["id"]]
+        headlines = new_hl if (new_hl is not None and len(new_hl) > 0) else _NEWS_STATE["headlines"]
+        if new_cal is not None:
+            _NEWS_STATE["cal_ts"] = now_ts
+            if len(new_cal) > 0:
+                _NEWS_STATE["calendar"] = new_cal
+                _NEWS_STATE["calendar_source"] = new_src
+        if new_hl is not None:
+            _NEWS_STATE["hl_ts"] = now_ts
+            if len(new_hl) > 0:
+                _NEWS_STATE["headlines"] = new_hl
+
+        _enrich_calendar_actuals_from_headlines(events, headlines)
+
+        known_ids = _NEWS_STATE["known_hl_ids"]
+        fresh_ids = []
+        if len(known_ids) > 0:
+            for h in headlines:
+                hid = h.get("id")
+                if hid and hid not in known_ids:
+                    fresh_ids.append(hid)
+        for h in headlines:
+            if h.get("id"):
+                known_ids.add(h["id"])
+        if len(known_ids) > 500:
+            _NEWS_STATE["known_hl_ids"] = {h["id"] for h in headlines if h.get("id")}
+
+        next_high_usd = None
+        for ev in events:
+            if ev["country"] == "USD" and ev["impact"] == "High" and ev["ts"] >= now_int - 600:
+                next_high_usd = ev
+                break
+
+        changed = (
+            prev_payload is None
+            or len(fresh_ids) > 0
+            or (new_cal is not None and len(new_cal) > 0)
+            or (new_hl is not None and len(new_hl) > 0 and len(prev_payload.get("headlines", [])) == 0)
+        )
+        if changed:
+            _NEWS_STATE["version"] = int(_NEWS_STATE["version"]) + 1
+            _NEWS_STATE["last_new_ids"] = fresh_ids[:8]
+
+        payload = {
+            "ok": len(events) > 0 or len(headlines) > 0,
+            "stale": False,
+            "version": int(_NEWS_STATE["version"]),
+            "server_ts": now_int,
+            "updated_at": now_int,
+            "release_burst": _is_high_usd_release_burst(events, now_int),
+            "calendar_source": _NEWS_STATE["calendar_source"],
+            "calendar": events,
+            "headlines": headlines,
+            "new_ids": list(_NEWS_STATE["last_new_ids"]),
+            "next_high_usd": next_high_usd,
+        }
+        _NEWS_STATE["payload"] = payload
+        return payload
+
+
+def _news_background_poller() -> None:
+    while True:
+        try:
+            _refresh_news_snapshot(force_cal=False, force_hl=False)
+        except Exception:
+            pass
+        time.sleep(5.0)
+
+
+def _ensure_news_poller_started() -> None:
+    global _NEWS_POLL_STARTED
+    with _NEWS_LOCK:
+        if _NEWS_POLL_STARTED:
+            return
+        _NEWS_POLL_STARTED = True
+    t = threading.Thread(target=_news_background_poller, name="news-live-poller", daemon=True)
+    t.start()
+
+
+@app.get("/api/news")
+def get_market_news(force: bool = Query(default=False)):
+    """Return live Forex Factory economic calendar + real-time Gold/USD breaking wire."""
+    _ensure_news_poller_started()
+    return _refresh_news_snapshot(force_cal=force, force_hl=force)
+
+
+@app.get("/api/news/stream")
+async def stream_market_news():
+    """Real-time Server-Sent Events (SSE) stream pushing breaking headlines & calendar actuals immediately."""
+    _ensure_news_poller_started()
+
+    async def event_generator():
+        last_ver = -1
+        last_hb = 0.0
+        try:
+            # Ensure initial snapshot is populated off the event loop
+            snap = await asyncio.to_thread(_refresh_news_snapshot, False, False)
+            last_ver = int(snap.get("version", 0))
+            last_hb = time.time()
+            yield f"event: snapshot\ndata: {json.dumps(snap, ensure_ascii=False)}\n\n"
+
+            while True:
+                await asyncio.sleep(1.0)
+                with _NEWS_LOCK:
+                    cur_ver = int(_NEWS_STATE["version"])
+                    cur_payload = _NEWS_STATE["payload"]
+                now_t = time.time()
+                if cur_payload is not None and cur_ver != last_ver:
+                    last_ver = cur_ver
+                    last_hb = now_t
+                    push_obj = dict(cur_payload)
+                    push_obj["server_ts"] = int(now_t)
+                    yield f"event: update\ndata: {json.dumps(push_obj, ensure_ascii=False)}\n\n"
+                elif now_t - last_hb >= 12.0:
+                    last_hb = now_t
+                    hb = {"server_ts": int(now_t), "version": last_ver}
+                    yield f"event: heartbeat\ndata: {json.dumps(hb)}\n\n"
+        except asyncio.CancelledError:
+            return
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
 
 
 if __name__ == "__main__":
